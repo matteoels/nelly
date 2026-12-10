@@ -1,0 +1,15 @@
+{
+  "name": "Nelly Hub",
+  "short_name": "Nelly",
+  "description": "Assistant de la maison",
+  "start_url": "/hub/",
+  "scope": "/hub/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "icons": [
+    { "src": "/hub/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/hub/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

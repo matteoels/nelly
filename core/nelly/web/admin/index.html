@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr" data-version="__NELLY_VERSION__">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nelly — Administration</title>
+  <link rel="icon" href="/hub/static/icon-192.png">
+  <link rel="stylesheet" href="/admin/static/admin.css?v=__NELLY_VERSION__">
+</head>
+<body>
+  <div id="login" class="center hidden">
+    <form id="login-form" class="card narrow">
+      <div class="logo">N</div>
+      <h1 id="login-title">Connexion</h1>
+      <p id="login-help" class="muted">Mot de passe de l'hôte de la maison.</p>
+      <input id="login-password" type="password" placeholder="Mot de passe" autocomplete="current-password" required>
+      <button class="primary" type="submit">Entrer</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </div>
+
+  <div id="shell" class="hidden">
+    <aside id="nav">
+      <div class="brand"><div class="logo small">N</div><div><b>Nelly</b><br><span class="muted" id="nav-version"></span></div></div>
+      <a href="#dashboard" data-page="dashboard">🏠 Accueil</a>
+      <a href="#hubs" data-page="hubs">📟 Hubs <span class="badge hidden" id="badge-hubs"></span></a>
+      <a href="#users" data-page="users">👤 Habitants</a>
+      <a href="#cameras" data-page="cameras">📷 Caméras</a>
+      <a href="#automations" data-page="automations">⚡ Automatisations</a>
+      <a href="#modules" data-page="modules">🧩 Modules <span class="badge hidden" id="badge-modules"></span></a>
+      <a href="#chat" data-page="chat">💬 Parler à Nelly</a>
+      <a href="#conversations" data-page="conversations">🗂️ Conversations</a>
+      <a href="#memory" data-page="memory">🧠 Mémoire</a>
+      <a href="#events" data-page="events">📜 Journal</a>
+      <a href="#updates" data-page="updates">⬆️ Mises à jour</a>
+      <a href="#settings" data-page="settings">⚙️ Réglages</a>
+      <a href="#" id="logout" class="muted">Se déconnecter</a>
+    </aside>
+    <main id="page"></main>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+  <script src="/admin/static/admin.js?v=__NELLY_VERSION__"></script>
+</body>
+</html>

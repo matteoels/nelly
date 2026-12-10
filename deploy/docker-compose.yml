@@ -1,0 +1,72 @@
+# Nelly — installation sur le PC serveur (/opt/nelly).
+# La version utilisée est NELLY_VERSION dans le fichier .env : l'updater la change tout seul.
+name: nelly
+
+services:
+  core:
+    image: ${NELLY_IMAGE_PREFIX:-ghcr.io/matteoels}/nelly-core:${NELLY_VERSION:?NELLY_VERSION manquant dans .env}
+    container_name: nelly-core
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NELLY_DATA_DIR: /data
+      NELLY_CADDY_ROOT_CA: /caddy/caddy/pki/authorities/local/root.crt
+    volumes:
+      - ./data:/data
+      - caddy_data:/caddy:ro
+    ports:
+      - "8000:8000"
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  vision:
+    image: ${NELLY_IMAGE_PREFIX:-ghcr.io/matteoels}/nelly-vision:${NELLY_VERSION}
+    container_name: nelly-vision
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NELLY_CORE_URL: http://core:8000
+      NELLY_DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    depends_on:
+      - core
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    container_name: nelly-caddy
+    restart: unless-stopped
+    environment:
+      NELLY_HOST: ${NELLY_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - core
+    logging: *logging
+
+  updater:
+    image: ${NELLY_IMAGE_PREFIX:-ghcr.io/matteoels}/nelly-updater:${NELLY_VERSION}
+    container_name: nelly-updater
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NELLY_DIR: ${NELLY_DIR:-/opt/nelly}
+      NELLY_CORE_URL: http://core:8000
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Même chemin dans le conteneur que sur le PC : docker compose y retrouve ses fichiers.
+      - ${NELLY_DIR:-/opt/nelly}:${NELLY_DIR:-/opt/nelly}
+    logging: *logging
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

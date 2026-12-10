@@ -1,0 +1,23 @@
+# Développement : construit les images depuis le code source au lieu de les télécharger.
+#   cd deploy && cp env.example .env   (puis remplis NELLY_HOST, NELLY_SECRET…)
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+services:
+  core:
+    image: nelly-core:dev
+    build:
+      context: ..
+      dockerfile: core/Dockerfile
+      args:
+        NELLY_VERSION: ${NELLY_VERSION:-0.0.0-dev}
+  vision:
+    image: nelly-vision:dev
+    build:
+      context: ..
+      dockerfile: vision/Dockerfile
+  updater:
+    image: nelly-updater:dev
+    build:
+      context: ..
+      dockerfile: updater/Dockerfile
+    # En développement, on ne laisse pas l'updater remplacer les images locales.
+    profiles: ["updater"]

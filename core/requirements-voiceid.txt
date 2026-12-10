@@ -1,0 +1,3 @@
+# Reconnaissance de la personne qui parle (empreinte vocale).
+# torch et torchaudio sont installés séparément depuis l'index CPU de PyTorch (voir Dockerfile).
+speechbrain>=1.0

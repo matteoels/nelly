@@ -1,0 +1,24 @@
+# HTTPS local pour Nelly.
+# Les tablettes ont besoin de HTTPS pour accéder au micro. Caddy crée sa propre
+# autorité de certification locale (pas besoin de nom de domaine ni d'Internet).
+# Le certificat racine à installer sur la tablette : http://<IP>/ca.crt
+{
+	local_certs
+	skip_install_trust
+	default_sni {$NELLY_HOST}
+}
+
+https://{$NELLY_HOST}, https://localhost {
+	tls internal
+	reverse_proxy core:8000
+}
+
+http:// {
+	# Le certificat se télécharge en HTTP (la tablette ne fait pas encore confiance au HTTPS).
+	handle /ca.crt {
+		reverse_proxy core:8000
+	}
+	handle {
+		redir https://{host}{uri}
+	}
+}

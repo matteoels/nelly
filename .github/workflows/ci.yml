@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Dépendances
+        run: |
+          pip install -r core/requirements.txt webrtcvad-wheels pytest
+          pip install -r vision/requirements.txt
+      - name: Tests du serveur
+        run: cd core && python -m pytest -q
+      - name: Tests de la vision
+        run: cd vision && python -m pytest -q tests
+      - name: Tests de l'updater
+        run: cd updater && python -m pytest -q tests
+      - name: Scripts shell
+        run: |
+          bash -n deploy/install.sh
+          bash -n deploy/nelly
+      - name: Fichier compose valide
+        run: |
+          cp deploy/env.example deploy/.env
+          docker compose --project-directory deploy -f deploy/docker-compose.yml config -q

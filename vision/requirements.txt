@@ -1,0 +1,4 @@
+httpx>=0.27
+numpy>=1.26
+# OpenCV 4.x : le modèle YuNet 2023mar (entrée fixe) y fonctionne avec le moteur DNN classique.
+opencv-python-headless>=4.10,<5

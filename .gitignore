@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.env
+deploy/.env
+deploy/data/
+data/
+backups/
+*.log
+.DS_Store
+.idea/
+.vscode/

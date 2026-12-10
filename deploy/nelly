@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Commande `nelly` : raccourcis pour gérer le serveur.
+set -euo pipefail
+DIR="${NELLY_DIR:-/opt/nelly}"
+cd "$DIR" 2>/dev/null || { echo "Nelly n'est pas installée dans $DIR"; exit 1; }
+SUDO=""
+[ "$(id -u)" -eq 0 ] || SUDO="sudo"
+dc() { $SUDO docker compose --project-directory "$DIR" "$@"; }
+request() { # écrit une demande pour l'updater
+  $SUDO mkdir -p data/updater
+  echo "{\"action\": \"$1\", \"version\": ${2:-null}}" | $SUDO tee data/updater/request.json >/dev/null
+}
+
+case "${1:-help}" in
+  status)
+    echo "Version : $(grep '^NELLY_VERSION=' .env | cut -d= -f2)"
+    dc ps
+    curl -fsS http://127.0.0.1:8000/health && echo
+    ;;
+  logs)
+    dc logs -f --tail=200 "${2:-}"
+    ;;
+  restart)
+    dc restart ${2:-}
+    ;;
+  start)
+    dc up -d
+    ;;
+  stop)
+    dc stop
+    ;;
+  update)
+    if [ -n "${2:-}" ]; then request install "\"${2#v}\""; else request install; fi
+    echo "Mise à jour demandée. Suis-la avec : nelly logs updater"
+    ;;
+  check)
+    request check
+    sleep 5
+    $SUDO cat data/updater/state.json 2>/dev/null || true
+    ;;
+  rollback)
+    request rollback
+    echo "Retour à la version précédente demandé. Suis-le avec : nelly logs updater"
+    ;;
+  backup)
+    $SUDO mkdir -p backups
+    FILE="backups/manuel-$(date +%Y%m%d-%H%M%S).tar.gz"
+    $SUDO tar czf "$FILE" --exclude=data/models --exclude=data/snapshots data .env docker-compose.yml Caddyfile
+    echo "Sauvegarde : $DIR/$FILE"
+    ;;
+  password)
+    echo "Pour changer le mot de passe admin : panneau → Réglages. En cas d'oubli :"
+    echo "  sudo docker exec nelly-core python -c \"import sqlite3; c=sqlite3.connect('/data/nelly.db'); c.execute(\\\"DELETE FROM settings WHERE key='admin_password_hash'\\\"); c.commit()\""
+    echo "  nelly restart core"
+    echo "puis ouvre le panneau : il te proposera d'en choisir un nouveau."
+    ;;
+  *)
+    cat <<'EOF'
+Utilisation : nelly <commande>
+  status            état des services et version
+  logs [service]    journaux en direct (core, vision, caddy, updater)
+  restart [service] redémarrer
+  start | stop      démarrer / arrêter Nelly
+  check             vérifier s'il existe une nouvelle version
+  update [version]  installer la dernière version (ou une version précise)
+  rollback          revenir à la version précédente
+  backup            sauvegarder les données
+  password          aide en cas de mot de passe admin oublié
+EOF
+    ;;
+esac

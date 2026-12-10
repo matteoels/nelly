@@ -1,0 +1,4 @@
+# Chaîne vocale locale (transcription, synthèse, détection de voix)
+faster-whisper>=1.1
+piper-tts>=1.3
+webrtcvad-wheels>=2.0.14

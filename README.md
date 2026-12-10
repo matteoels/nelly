@@ -1,0 +1,85 @@
+# Nelly — l'assistante de la maison
+
+Nelly est une assistante vocale façon « Jarvis » qui tourne **chez toi**, sur un PC allumé
+24 h/24. Elle utilise Claude (API Anthropic) comme cerveau, et des **Nelly Hubs** (des tablettes
+pour commencer) dans chaque pièce comme oreilles, bouche et écran.
+
+> « Nelly, affiche la caméra de l'entrée. »
+> « Nelly, envoie-moi une notif dès qu'une personne inconnue entre dans la maison. »
+> « Nelly, quand je rentre, dis-moi bienvenue. »
+
+## Ce qu'elle sait faire
+
+| Domaine | Détails |
+| --- | --- |
+| **Écouter** | Mot d'activation « Nelly » détecté en local, transcription en local (Whisper), on peut dire « Nelly, allume la télé » d'une traite |
+| **Choisir le bon hub** | Si plusieurs tablettes entendent, c'est celle qui a le mieux entendu qui répond |
+| **Reconnaître qui parle** | Empreinte vocale + visages vus par les caméras dans la pièce |
+| **Comprendre le contexte** | Heure, pièce, qui est là, chuchotement : la nuit ou si tu chuchotes, elle répond tout bas |
+| **Parler** | Voix française locale (Piper), volume adapté automatiquement |
+| **Afficher** | Cartes, listes, images, caméras en direct, minuteurs, textes sur l'écran des hubs |
+| **Voir** | Caméras Reolink : détection de personnes, reconnaissance faciale locale, « regarde dans le jardin » |
+| **Agir** | Notifications sur téléphone (ntfy), appareils via Home Assistant (TV, lumières, enceintes…) |
+| **Automatiser** | Automatisations créées en parlant, exécutées par le serveur sans appeler l'IA |
+| **Scripts** | Nelly compose des séquences d'actions et de conditions avec ses modules |
+| **Créer des modules** | Nelly peut écrire un nouveau module ; il ne s'active qu'après ton accord |
+| **Se souvenir** | Une conversation par personne, et une mémoire durable (maison + chaque habitant) |
+| **Se mettre à jour** | Un `git tag` → toute la maison se met à jour seule, avec retour arrière automatique |
+
+## Architecture en bref
+
+```
+                 GitHub (versions signées)          API Claude
+                          │                              ▲
+                          ▼                              │ texte seulement
+ ┌──────────────── PC serveur (Docker) ───────────────────────────────┐
+ │  updater ──▶  core (cerveau, modules, automatisations, voix, admin) │
+ │                 ▲        ▲                                         │
+ │        vision ──┘        │ WebSocket (son, affichage, actions)     │
+ │   (caméras Reolink)      │                                         │
+ │                 caddy (HTTPS local)                                │
+ └──────────────────────────┼─────────────────────────────────────────┘
+                            ▼
+            Nelly Hub salon · Nelly Hub cuisine · …  (tablettes)
+```
+
+Règle d'or : **les hubs sont simples, le serveur est intelligent.** La tablette ne fait qu'ouvrir
+une page servie par le serveur : mettre à jour le serveur met à jour toutes les tablettes.
+
+## Installation rapide
+
+Sur le PC Ubuntu :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/matteoels/nelly/main/deploy/install.sh | sudo bash
+```
+
+Le guide complet, pas à pas : **[docs/INSTALLATION.md](docs/INSTALLATION.md)**.
+
+## Documentation
+
+- [Installation et configuration](docs/INSTALLATION.md)
+- [Préparer la tablette (HTTPS, micro, mode kiosque)](docs/TABLETTE.md)
+- [Caméras Reolink et reconnaissance faciale](docs/CAMERAS.md)
+- [Automatisations et scripts](docs/AUTOMATISATIONS.md)
+- [Modules : liste et création](docs/MODULES.md)
+- [Mises à jour et publication d'une version](docs/MISES-A-JOUR.md)
+- [Architecture et protocole](docs/ARCHITECTURE.md)
+
+## Développement
+
+```bash
+# Tests
+pip install -r core/requirements.txt webrtcvad-wheels pytest
+cd core && python -m pytest -q
+
+# Lancer le serveur sans Docker (voix désactivée)
+cd core && NELLY_DATA_DIR=/tmp/nelly NELLY_ENABLE_VOICE=false NELLY_ADMIN_PASSWORD=motdepasse \
+  PYTHONPATH=.:../libs python -m nelly.main
+# → http://localhost:8000/admin/  et  http://localhost:8000/hub/
+
+# Construire les images localement
+cd deploy && cp env.example .env && docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+Licence : MIT.

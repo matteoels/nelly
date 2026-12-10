@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr" data-version="__NELLY_VERSION__">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Nelly Hub</title>
+  <link rel="manifest" href="/hub/manifest.webmanifest">
+  <link rel="icon" href="/hub/static/icon-192.png">
+  <link rel="apple-touch-icon" href="/hub/static/icon-192.png">
+  <link rel="stylesheet" href="/hub/static/hub.css?v=__NELLY_VERSION__">
+</head>
+<body class="state-idle">
+  <main id="home">
+    <header id="topbar">
+      <div id="place"><span id="hub-name">Nelly Hub</span><span id="hub-room"></span></div>
+      <div id="timers"></div>
+      <div id="status-dot" title="Connexion"></div>
+    </header>
+
+    <section id="ambient">
+      <div id="clock">--:--</div>
+      <div id="date"></div>
+      <div id="orb-wrap"><div id="orb"><span></span><span></span><span></span></div></div>
+      <div id="heard"></div>
+      <div id="subtitle"></div>
+    </section>
+
+    <footer id="controls">
+      <button id="btn-keyboard" class="round" aria-label="Écrire à Nelly">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z M6 9h1 M9 9h1 M12 9h1 M15 9h1 M18 9h1 M6 12h1 M9 12h1 M12 12h1 M15 12h1 M18 12h1 M8 15h8"/></svg>
+      </button>
+      <button id="btn-talk" class="round big" aria-label="Parler à Nelly">
+        <svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M5 11a7 7 0 0 0 14 0 M12 18v3"/></svg>
+      </button>
+      <button id="btn-stop" class="round" aria-label="Arrêter">
+        <svg viewBox="0 0 24 24"><path d="M7 7h10v10H7z"/></svg>
+      </button>
+    </footer>
+  </main>
+
+  <form id="type-box" class="hidden" autocomplete="off">
+    <input id="type-input" type="text" placeholder="Écris à Nelly…" enterkeyhint="send">
+    <button type="submit">Envoyer</button>
+  </form>
+
+  <section id="display" class="hidden" aria-live="polite">
+    <button id="display-close" aria-label="Fermer">✕</button>
+    <div id="display-content"></div>
+  </section>
+
+  <section id="pairing" class="overlay hidden">
+    <div class="panel">
+      <div class="logo">N</div>
+      <h1>Nouveau Nelly Hub</h1>
+      <p>Ouvre le panneau d'administration, rubrique <b>Hubs</b>, et valide ce code :</p>
+      <div id="pair-code">------</div>
+      <p class="small">Identifiant : <span id="pair-id"></span></p>
+    </div>
+  </section>
+
+  <section id="unlock" class="overlay hidden">
+    <div class="panel">
+      <div class="logo">N</div>
+      <h1>Touchez l'écran pour réveiller Nelly</h1>
+      <p class="small" id="unlock-detail">Le navigateur demande un geste avant d'autoriser le son et le micro.</p>
+    </div>
+  </section>
+
+  <section id="updating" class="overlay hidden">
+    <div class="panel">
+      <div class="spinner"></div>
+      <h1>Mise à jour de Nelly…</h1>
+      <p class="small" id="update-detail">Le hub se relancera tout seul.</p>
+    </div>
+  </section>
+
+  <div id="toast" class="hidden"></div>
+  <div id="warning" class="hidden"></div>
+
+  <script src="/hub/static/hub.js?v=__NELLY_VERSION__"></script>
+</body>
+</html>

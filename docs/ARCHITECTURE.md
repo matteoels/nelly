@@ -44,8 +44,9 @@ deploy/              docker-compose, Caddyfile, install.sh, commande nelly
 2. `voice/audio.py` découpe le flux en phrases (détection de voix WebRTC).
 3. Le début de chaque phrase est transcrit avec un petit modèle Whisper ; `voice/wakeword.py`
    cherche « Nelly » parmi les premiers mots.
-4. Si plusieurs hubs ont entendu la même phrase (à 2 s près), l'**arbitrage** garde celui qui
-   l'a entendue le plus fort.
+4. Si plusieurs hubs ont entendu **la même phrase** (moins de 2 s d'écart et même texte compris),
+   l'**arbitrage** garde celui qui l'a entendue le plus fort. Deux phrases différentes dites en
+   même temps dans deux pièces sont traitées en parallèle, chacune sur son hub.
 5. La phrase complète est transcrite avec le modèle principal.
 6. `identity.py` détermine qui parle ; `assistant.py` construit le contexte (pièce, heure,
    chuchotement, personnes présentes) et appelle le cerveau.

@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import difflib
 import logging
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ..users import normalize
 from .audio import Segmenter, duration_seconds, speech_level_dbfs
 from .engines import STT, TTS, SpeakerID
 from .wakeword import WakeMatcher
@@ -278,10 +280,23 @@ class VoiceManager:
         except Exception:
             log.exception("Erreur dans la chaîne vocale du hub %s", sess.hub_id)
 
+    @staticmethod
+    def _same_utterance(a: WakeCandidate, b: WakeCandidate) -> bool:
+        """Deux hubs ont-ils entendu LA MÊME phrase (une personne) ou deux phrases différentes
+        (deux personnes dans deux pièces) ? On compare le moment et ce qui a été compris."""
+        if a.hub_id == b.hub_id or abs(a.ended_at - b.ended_at) >= SAME_UTTERANCE:
+            return False
+        ta, tb = normalize(a.remainder), normalize(b.remainder)
+        if not ta and not tb:
+            return True  # « Nelly » seul des deux côtés : on ne peut pas distinguer
+        if not ta or not tb:
+            return False
+        return difflib.SequenceMatcher(None, ta, tb).ratio() >= 0.6
+
     async def _submit(self, cand: WakeCandidate) -> None:
         now = time.time()
         self._recent_winners = [w for w in self._recent_winners if now - w.ended_at < 10]
-        if any(abs(w.ended_at - cand.ended_at) < SAME_UTTERANCE and w.hub_id != cand.hub_id for w in self._recent_winners):
+        if any(self._same_utterance(w, cand) for w in self._recent_winners):
             return  # un autre hub a déjà pris cette phrase
         self._pending.append(cand)
         if self._decider is None:
@@ -290,13 +305,25 @@ class VoiceManager:
     async def _decide(self) -> None:
         await asyncio.sleep(ARBITRATION_WINDOW)
         candidates, self._pending, self._decider = self._pending, [], None
-        if not candidates:
-            return
-        winner = max(candidates, key=lambda c: c.level)
+        # On regroupe les détections par phrase : une phrase entendue par plusieurs hubs forme
+        # un groupe (le hub qui l'a entendue le plus fort répond) ; deux personnes qui parlent
+        # en même temps dans deux pièces forment deux groupes, traités en parallèle.
+        groups: list[list[WakeCandidate]] = []
+        for cand in sorted(candidates, key=lambda c: c.level, reverse=True):
+            for group in groups:
+                if self._same_utterance(group[0], cand):
+                    group.append(cand)
+                    break
+            else:
+                groups.append([cand])
+        await asyncio.gather(*(self._answer(group) for group in groups))
+
+    async def _answer(self, group: list[WakeCandidate]) -> None:
+        winner = group[0]
         self._recent_winners.append(winner)
-        if len(candidates) > 1:
-            log.info("« Nelly » entendu par %d hubs, %s répond (%.1f dB)", len(candidates), winner.hub_id, winner.level)
-        await self.app.events.emit("voice.wake", {"hub": winner.hub_id, "level": round(winner.level, 1), "heard_by": len(candidates)})
+        if len(group) > 1:
+            log.info("« Nelly » entendu par %d hubs, %s répond (%.1f dB)", len(group), winner.hub_id, winner.level)
+        await self.app.events.emit("voice.wake", {"hub": winner.hub_id, "level": round(winner.level, 1), "heard_by": len(group)})
         letters = sum(c.isalpha() for c in winner.remainder)
         if letters >= 3:
             await self.app.hubs.send(winner.hub_id, {"type": "sound", "name": "listen", "volume": 0.4})

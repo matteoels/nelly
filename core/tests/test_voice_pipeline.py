@@ -8,11 +8,15 @@ from nelly.voice.manager import VoiceManager
 
 
 class FakeSTT:
+    """Faux Whisper : texte choisi selon le son reçu (dict) ou dans l'ordre (liste)."""
+
     def __init__(self, texts):
         self.texts = texts
         self.model = object()
 
     def transcribe(self, pcm, language="fr", max_seconds=None, fast=False):
+        if isinstance(self.texts, dict):
+            return self.texts.get(pcm[:4000], "")
         return self.texts.pop(0) if self.texts else ""
 
 
@@ -53,7 +57,9 @@ def test_louder_hub_wins(nelly):
     voice, handled, _ = setup_voice(nelly, texts)
 
     async def scenario():
-        now = 1000.0
+        import time
+
+        now = time.time()
         sess_a = voice._session("hub-a")
         sess_b = voice._session("hub-b")
         await asyncio.gather(
@@ -66,6 +72,47 @@ def test_louder_hub_wins(nelly):
     assert len(handled) == 1
     assert handled[0][0] == "hub-b"
     assert handled[0][1] == "allume la lumière"
+
+
+def test_two_people_two_rooms_at_the_same_time(nelly):
+    # Salon : « Nelly allume la télé » ; cuisine, au même moment : « Nelly lance un minuteur ».
+    salon, cuisine = tone(1.5, 0.3), tone(1.5, 0.31)
+    texts = {salon[:4000]: "Nelly allume la télé", cuisine[:4000]: "Nelly lance un minuteur de dix minutes"}
+    voice, handled, _ = setup_voice(nelly, texts)
+
+    async def scenario():
+        import time
+
+        now = time.time()
+        await asyncio.gather(
+            voice._on_segment(voice._session("hub-salon"), salon, now),
+            voice._on_segment(voice._session("hub-cuisine"), cuisine, now + 0.2),
+        )
+        await asyncio.sleep(0.7)
+
+    asyncio.run(scenario())
+    assert sorted((h, t) for h, t, _ in handled) == [
+        ("hub-cuisine", "lance un minuteur de dix minutes"),
+        ("hub-salon", "allume la télé"),
+    ]
+
+
+def test_same_sentence_late_second_hub_is_ignored(nelly):
+    # Le deuxième hub finit sa transcription après la décision : même phrase → ignorée.
+    texts = ["Nelly allume la télé"] * 4
+    voice, handled, _ = setup_voice(nelly, texts)
+
+    async def scenario():
+        import time
+
+        now = time.time()
+        await voice._on_segment(voice._session("hub-salon"), tone(1.5, 0.4), now)
+        await asyncio.sleep(0.7)
+        await voice._on_segment(voice._session("hub-cuisine"), tone(1.5, 0.05), now + 0.3)
+        await asyncio.sleep(0.7)
+
+    asyncio.run(scenario())
+    assert [(h, t) for h, t, _ in handled] == [("hub-salon", "allume la télé")]
 
 
 def test_wake_word_alone_then_request(nelly):

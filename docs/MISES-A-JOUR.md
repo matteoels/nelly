@@ -2,21 +2,25 @@
 
 ## Pour publier une nouvelle version
 
-Depuis ton PC de développement, une fois les changements poussés sur `main` :
+Change le numéro dans le fichier **`VERSION`** (par exemple `0.2.0`) et pousse sur `main` :
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+echo 0.2.0 > VERSION
+git commit -am "Version 0.2.0"
+git push
 ```
+
+(Tu peux aussi le faire directement sur github.com en modifiant le fichier `VERSION`, ou pousser
+un tag : `git tag v0.2.0 && git push origin v0.2.0`.)
 
 C'est tout. GitHub Actions :
 
 1. lance les tests ;
 2. construit les 3 images Docker (`nelly-core`, `nelly-vision`, `nelly-updater`) ;
 3. les **signe** avec cosign (signature liée à ton dépôt et à ce workflow) ;
-4. publie la version dans **Releases**.
+4. publie la version dans **Releases** (et crée le tag `v0.2.0`).
 
-Numérotation : `vMAJEUR.MINEUR.CORRECTIF`. Une version avec un tiret (`v0.3.0-beta.1`) est une
+Numérotation : `MAJEUR.MINEUR.CORRECTIF`. Une version avec un tiret (`0.3.0-beta.1`) est une
 **pré-version** : seuls les serveurs réglés sur le canal `beta` l'installent.
 
 ## Ce qui se passe à la maison

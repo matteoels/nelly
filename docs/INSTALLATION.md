@@ -26,16 +26,13 @@ Fais pareil pour chaque caméra Reolink (ou fixe leur IP dans l'application Reol
 ## Étape 2 — Publier la première version (une seule fois)
 
 Le code est sur GitHub, mais les **images Docker** sont construites par GitHub Actions quand on
-publie une version. Depuis le dépôt (sur ton PC de développement ou via l'interface GitHub) :
+publie une version : il suffit de changer le numéro dans le fichier `VERSION` et de pousser sur
+`main` (voir [MISES-A-JOUR.md](MISES-A-JOUR.md)).
 
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
+> La v0.1.0 est déjà publiée : rien à faire pour celle-ci.
 
-> Je l'ai déjà fait pour toi pour la v0.1.0. Pour les suivantes, voir [MISES-A-JOUR.md](MISES-A-JOUR.md).
-
-Va dans l'onglet **Actions** du dépôt : la publication prend ~15 minutes (l'image principale est grosse).
+Dans l'onglet **Actions** du dépôt, tu peux suivre chaque publication (~15 à 25 minutes, l'image
+principale est grosse). Elle apparaît ensuite dans **Releases**.
 
 ### Rendre les images publiques (une seule fois)
 

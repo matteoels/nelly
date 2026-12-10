@@ -34,5 +34,6 @@ cd ../updater && python -m pytest -q tests
 
 ## Publier
 
-`git tag vX.Y.Z && git push origin vX.Y.Z` → GitHub Actions construit, signe et publie ; les
-serveurs se mettent à jour seuls (voir `docs/MISES-A-JOUR.md`).
+Changer le numéro dans `VERSION` et pousser sur `main` (ou pousser un tag `vX.Y.Z`) →
+GitHub Actions teste, construit, signe, crée le tag et la Release ; les serveurs se mettent à
+jour seuls (voir `docs/MISES-A-JOUR.md`).

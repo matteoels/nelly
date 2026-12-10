@@ -211,7 +211,8 @@ class Updater:
     def verify(self, image: str) -> bool:
         if not VERIFY:
             return True
-        identity = f"^https://github.com/{re.escape(REPO)}/\\.github/workflows/release\\.yml@refs/tags/v"
+        # Images signées par le workflow de publication de TON dépôt (tag ou branche main).
+        identity = f"^https://github.com/{re.escape(REPO)}/\\.github/workflows/release\\.yml@refs/(tags/v.+|heads/main)$"
         r = run([
             "cosign", "verify", image,
             "--certificate-identity-regexp", identity,

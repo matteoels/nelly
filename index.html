@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nelly — Simulateur de la maison</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="sim.css">
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand"><div class="logo">N</div><div><b>Nelly</b> <span class="muted">simulateur</span></div></div>
+    <div id="clock-box" title="Heure de la simulation">
+      <span id="sim-clock">--:--</span>
+      <span id="sim-mode" class="pill"></span>
+    </div>
+    <div id="brain-mode" class="pill"></div>
+    <div class="spacer"></div>
+    <button id="btn-help" class="ghost">❓ Aide</button>
+    <button id="btn-settings" class="ghost">⚙️ Réglages</button>
+  </header>
+
+  <div id="layout">
+    <nav id="tools">
+      <button data-tool="select" class="active" title="Déplacer / sélectionner"><span>🖐️</span>Déplacer</button>
+      <button data-tool="room" title="Dessiner une pièce (cliquer-glisser)"><span>⬛</span>Pièce</button>
+      <button data-tool="hub" title="Placer un Nelly Hub"><span>📟</span>Hub</button>
+      <button data-tool="camera" title="Placer une caméra"><span>📷</span>Caméra</button>
+      <button data-tool="person" title="Ajouter un mannequin (une personne)"><span>🧍</span>Personne</button>
+      <button data-tool="delete" title="Supprimer un élément"><span>🗑️</span>Effacer</button>
+    </nav>
+
+    <main id="map-wrap">
+      <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="map-hint"></div>
+      <div id="props" class="card hidden"></div>
+    </main>
+
+    <aside id="side">
+      <section id="tablet-card" class="card">
+        <div class="card-head">
+          <b>📟 Écran du hub</b>
+          <select id="tablet-hub"></select>
+        </div>
+        <div id="tablet">
+          <div class="t-top"><span id="t-name"></span><span id="t-timers"></span></div>
+          <div class="t-clock" id="t-clock">--:--</div>
+          <div class="t-orb" id="t-orb"></div>
+          <div class="t-heard" id="t-heard"></div>
+          <div class="t-sub" id="t-sub"></div>
+          <div class="t-display hidden" id="t-display"></div>
+          <div class="t-form hidden" id="t-form"></div>
+          <div class="t-capture hidden" id="t-capture"></div>
+        </div>
+      </section>
+
+      <div id="tabs">
+        <button data-tab="talk" class="active">🎤 Parler</button>
+        <button data-tab="pipeline">🧠 Nelly</button>
+        <button data-tab="users">👤 Habitants</button>
+        <button data-tab="phones">📱 Téléphones</button>
+        <button data-tab="autos">⚡ Automatisations</button>
+        <button data-tab="events">📜 Journal</button>
+      </div>
+      <section id="tab-body" class="card"></section>
+    </aside>
+  </div>
+
+  <div id="modal" class="hidden"><div id="modal-box" class="card"></div></div>
+  <div id="toast" class="hidden"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

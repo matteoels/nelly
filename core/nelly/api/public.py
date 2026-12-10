@@ -102,11 +102,42 @@ async def hub_socket(ws: WebSocket):
     await app.hubs.handle(ws)
 
 
+def _hub_allowed(app: App, request: Request, hub_id: str, token: str) -> bool:
+    hub = app.hubs.get(hub_id)
+    if hub and hub["status"] == "active" and tokens_match(token, hub["token_hash"]):
+        return True
+    return app.sessions.valid(request.cookies.get(SESSION_COOKIE))
+
+
+@router.post("/api/hub/upload")
+async def hub_upload(request: Request, hub_id: str = "", token: str = "", app: App = Depends(get_app)):
+    """Photo envoyée depuis un formulaire de la tablette (corps de la requête = l'image)."""
+    if not _hub_allowed(app, request, hub_id, token):
+        raise HTTPException(403, "Accès refusé")
+    data = await request.body()
+    if not data or len(data) > 20 * 1024 * 1024:
+        raise HTTPException(400, "Image vide ou trop lourde (20 Mo maximum)")
+    from ..forms import FormError
+
+    try:
+        return {"ref": app.forms.save_upload(data)}
+    except FormError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.get("/api/hub/upload/{upload_id}.jpg")
+async def hub_upload_file(upload_id: str, request: Request, hub_id: str = "", token: str = "", app: App = Depends(get_app)):
+    if not _hub_allowed(app, request, hub_id, token):
+        raise HTTPException(403, "Accès refusé")
+    path = app.forms.upload_path(f"upload:{upload_id}")
+    if not path:
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/jpeg")
+
+
 @router.get("/api/hub/camera/{camera_id}.jpg")
 async def hub_camera(camera_id: str, request: Request, hub_id: str = "", token: str = "", app: App = Depends(get_app)):
-    hub = app.hubs.get(hub_id)
-    allowed = bool(hub and hub["status"] == "active" and tokens_match(token, hub["token_hash"]))
-    if not allowed and not app.sessions.valid(request.cookies.get(SESSION_COOKIE)):
+    if not _hub_allowed(app, request, hub_id, token):
         raise HTTPException(403, "Accès refusé")
     try:
         image = await app.cameras.snapshot(camera_id)

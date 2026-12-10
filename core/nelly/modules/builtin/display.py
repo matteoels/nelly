@@ -75,6 +75,10 @@ async def show_list(ctx: Ctx, title: str, items: list, target: str = "current", 
     required=["url"],
 )
 async def show_image(ctx: Ctx, url: str, caption: str = "", target: str = "current", duration: float | None = 60):
+    if url.startswith("upload:"):
+        if not ctx.app.forms.upload_path(url):
+            raise ActionError("Photo introuvable")
+        return await _show(ctx, target, "image", {"upload": url.split(":", 1)[1], "caption": caption}, duration)
     return await _show(ctx, target, "image", {"url": url, "caption": caption}, duration)
 
 
@@ -87,6 +91,7 @@ async def show_image(ctx: Ctx, url: str, caption: str = "", target: str = "curre
         "duration": DURATION,
     },
     required=["camera"],
+    sensitive=True,
 )
 async def show_camera(ctx: Ctx, camera: str, target: str = "current", duration: float | None = 60):
     cam = ctx.app.cameras.find(camera)

@@ -21,7 +21,8 @@ core/nelly/
   events.py          bus d'événements
   hubs.py            connexions WebSocket des hubs, appairage
   assistant.py       requête d'un hub → identité → Claude → réponse
-  identity.py        qui parle (voix, visage, hub, seul utilisateur)
+  identity.py        qui parle (voix, visiteur, visage, voix inconnue, hub, seul habitant)
+  forms.py           formulaires sur l'écran des hubs, photos envoyées
   presence.py        qui est à la maison et où
   speech.py          faire parler un hub (volume selon le contexte)
   brain/             Claude : prompt, conversations par utilisateur, outils
@@ -80,6 +81,7 @@ Hub → serveur (JSON, sauf le son en binaire) :
 | `text` | requête écrite |
 | `playback_done` | fin de lecture d'une réponse |
 | `stop` | bouton stop |
+| `form_result` / `form_cancel` | réponse à un formulaire (`id`, `values`) |
 | `mic`, `audio_blocked` | état du micro et du son |
 | `event` | événement libre (`name`, `data`) |
 | `pong` | réponse au ping |
@@ -96,7 +98,14 @@ Serveur → hub :
 | `sound` | `name` (`listen`, `chime`, `success`, `error`, `alarm`, `doorbell`, `notification`), `volume` |
 | `display` | `view` (`text`, `card`, `list`, `image`, `camera`, `web`, `timer`, `enroll`, `clear`), `data`, `duration` |
 | `transcript` | ce que Nelly a compris, et de qui |
+| `form` / `form_close` | ouvrir un formulaire (`id`, `title`, `message`, `fields`, `submit_label`) / le fermer |
 | `set_volume`, `stop`, `reload`, `update`, `timer_cancel`, `hub_info`, `voice_ready`, `ping` | contrôle |
+
+Les photos d'un formulaire sont envoyées en HTTP : `POST /api/hub/upload?hub_id=…&token=…`
+(corps = l'image) → `{"ref": "upload:<id>"}`, puis référencées dans `form_result`.
+
+Le hub met les phrases `speak` en file d'attente : une phrase dite avant un outil (« Je regarde… »)
+n'est pas coupée par la réponse finale.
 
 Un futur boîtier dédié (Raspberry Pi) n'a qu'à parler ce même protocole.
 

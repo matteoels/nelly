@@ -46,7 +46,19 @@ class Ctx:
 
     @property
     def is_admin(self) -> bool:
-        return self.source == "admin" or bool(self.user and self.user.get("role") == "admin")
+        if self.source == "admin":
+            return True
+        # Une identité seulement déclarée (« c'est Matteo ») n'a jamais les droits d'hôte.
+        return bool(self.user and self.user.get("role") == "admin" and not self.user.get("claimed"))
+
+    @property
+    def restricted(self) -> bool:
+        """Invité, inconnu ou identité non vérifiée : pas d'action sensible."""
+        if self.source in {"admin", "automation"}:
+            return False
+        if not self.user:
+            return True
+        return self.user.get("role") == "guest" or bool(self.user.get("visitor") or self.user.get("claimed"))
 
     def child(self, **changes: Any) -> "Ctx":
         data = {**self.__dict__, **changes}
@@ -65,6 +77,7 @@ class Action:
     required: list[str] = field(default_factory=list)
     admin_only: bool = False
     ai: bool = True  # exposée à Claude
+    sensitive: bool = False  # refusée aux invités et aux personnes non identifiées
 
     def schema(self) -> dict[str, Any]:
         return {"type": "object", "properties": self.params, "required": self.required}
@@ -89,6 +102,7 @@ class Module:
         required: list[str] | None = None,
         admin_only: bool = False,
         ai: bool = True,
+        sensitive: bool = False,
     ) -> Callable[[Handler], Handler]:
         def decorator(fn: Handler) -> Handler:
             self.actions[name] = Action(
@@ -99,6 +113,7 @@ class Module:
                 required=required or [],
                 admin_only=admin_only,
                 ai=ai,
+                sensitive=sensitive,
             )
             return fn
 
@@ -123,6 +138,7 @@ class Module:
                     "params": a.params,
                     "required": a.required,
                     "admin_only": a.admin_only,
+                    "sensitive": a.sensitive,
                 }
                 for a in self.actions.values()
             ],
@@ -193,6 +209,8 @@ class ModuleRegistry:
             for action in module.actions.values():
                 if not action.ai or (action.admin_only and not ctx.is_admin):
                     continue
+                if action.sensitive and ctx.restricted:
+                    continue
                 tools.append(
                     {
                         "name": f"{module.name}__{action.name}",
@@ -219,6 +237,8 @@ class ModuleRegistry:
         args = dict(args or {})
         if action.admin_only and not ctx.is_admin:
             raise ActionError("Action réservée à l'hôte de la maison")
+        if action.sensitive and ctx.restricted:
+            raise ActionError("Action réservée aux habitants identifiés")
         missing = [p for p in action.required if p not in args or args[p] in (None, "")]
         if missing:
             raise ActionError(f"Paramètres manquants pour {full_name} : {', '.join(missing)}")

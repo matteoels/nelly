@@ -74,6 +74,7 @@ def _find(ctx: Ctx, name_or_id: str) -> dict:
         "user_confirmed": {"type": "boolean", "description": "true uniquement si la personne a explicitement accepté"},
     },
     required=["definition", "user_confirmed"],
+    sensitive=True,
 )
 async def create(ctx: Ctx, definition: dict, user_confirmed: bool):
     if not user_confirmed:
@@ -110,6 +111,7 @@ async def get(ctx: Ctx, name_or_id: str):
     "Remplacer la définition d'une automatisation existante (après confirmation de la personne).",
     params={"name_or_id": {"type": "string"}, "definition": {"type": "object"}, "user_confirmed": {"type": "boolean"}},
     required=["name_or_id", "definition", "user_confirmed"],
+    sensitive=True,
 )
 async def update(ctx: Ctx, name_or_id: str, definition: dict, user_confirmed: bool):
     if not user_confirmed:
@@ -127,6 +129,7 @@ async def update(ctx: Ctx, name_or_id: str, definition: dict, user_confirmed: bo
     "Activer ou désactiver une automatisation.",
     params={"name_or_id": {"type": "string"}, "enabled": {"type": "boolean"}},
     required=["name_or_id", "enabled"],
+    sensitive=True,
 )
 async def enable(ctx: Ctx, name_or_id: str, enabled: bool):
     auto = _find(ctx, name_or_id)
@@ -139,6 +142,7 @@ async def enable(ctx: Ctx, name_or_id: str, enabled: bool):
     "Supprimer une automatisation (après confirmation).",
     params={"name_or_id": {"type": "string"}},
     required=["name_or_id"],
+    sensitive=True,
 )
 async def delete(ctx: Ctx, name_or_id: str):
     auto = _find(ctx, name_or_id)
@@ -146,7 +150,7 @@ async def delete(ctx: Ctx, name_or_id: str):
     return {"deleted": auto["name"]}
 
 
-@module.action("run", "Exécuter une automatisation tout de suite (pour la tester).", params={"name_or_id": {"type": "string"}}, required=["name_or_id"])
+@module.action("run", "Exécuter une automatisation tout de suite (pour la tester).", params={"name_or_id": {"type": "string"}}, required=["name_or_id"], sensitive=True)
 async def run(ctx: Ctx, name_or_id: str):
     auto = _find(ctx, name_or_id)
     return await ctx.app.automations.run(auto, manual=True)

@@ -31,6 +31,9 @@
     micStarted: false,
     micError: null,
     current: null,      // source audio en cours
+    speakQueue: [],     // phrases en attente (Nelly ne se coupe pas elle-même)
+    speaking: false,
+    form: null,         // formulaire affiché
     displayTimer: null,
     cameraTimer: null,
     reconnectDelay: 1000,
@@ -166,13 +169,21 @@
         $('subtitle').textContent = '';
         break;
       case 'speak':
-        speak(msg);
+        S.speakQueue.push(msg);
+        if (!S.speaking) nextSpeech();
+        break;
+      case 'form':
+        openForm(msg);
+        break;
+      case 'form_close':
+        if (S.form && S.form.id === msg.id) closeForm(false);
         break;
       case 'sound':
         playSound(msg.name, msg.volume == null ? 0.6 : msg.volume);
         break;
       case 'stop':
         stopAudio();
+        if (S.form) closeForm(true);
         setState('idle');
         break;
       case 'display':
@@ -264,6 +275,8 @@
   }
 
   function stopAudio() {
+    S.speakQueue = [];
+    S.speaking = false;
     if (S.current) {
       try { S.current.onended = null; S.current.stop(); } catch (e) { /* déjà arrêté */ }
       S.current = null;
@@ -278,13 +291,24 @@
     return bytes.buffer;
   }
 
+  function nextSpeech() {
+    const msg = S.speakQueue.shift();
+    if (!msg) { S.speaking = false; return; }
+    S.speaking = true;
+    speak(msg);
+  }
+
   async function speak(msg) {
-    stopAudio();
     setState('speaking');
     $('subtitle').textContent = msg.text || '';
     const volume = msg.volume == null ? S.volume : msg.volume;
+    let finished = false;
     const done = () => {
+      if (finished) return;
+      finished = true;
       S.current = null;
+      if (S.speakQueue.length) { nextSpeech(); return; }
+      S.speaking = false;
       send({ type: 'playback_done', id: msg.id });
       if (!msg.follow_up) setState('idle');
       clearTimeout(speak.clear);
@@ -361,6 +385,11 @@
     return `/api/hub/camera/${encodeURIComponent(id)}.jpg?${q}`;
   }
 
+  function uploadUrl(id) {
+    const q = new URLSearchParams({ hub_id: hubId, token: S.token || '' });
+    return `/api/hub/upload/${encodeURIComponent(id)}.jpg?${q}`;
+  }
+
   function closeDisplay() {
     clearTimeout(S.displayTimer);
     clearInterval(S.cameraTimer);
@@ -386,7 +415,8 @@
       const items = (data.items || []).map((i) => `<li>${esc(i)}</li>`).join('');
       html = `<div class="d-list"><h2>${esc(data.title)}</h2><ul>${items}</ul></div>`;
     } else if (view === 'image') {
-      html = `<div class="d-image"><img src="${esc(safeUrl(data.url))}" alt="">${data.caption ? `<p>${esc(data.caption)}</p>` : ''}</div>`;
+      const src = data.upload ? uploadUrl(data.upload) : safeUrl(data.url);
+      html = `<div class="d-image"><img src="${esc(src)}" alt="">${data.caption ? `<p>${esc(data.caption)}</p>` : ''}</div>`;
     } else if (view === 'camera') {
       html = `<div class="d-camera"><img id="cam-img" src="${cameraUrl(data.camera_id)}" alt=""><p><span class="live">EN DIRECT</span>${esc(data.name)}</p></div>`;
     } else if (view === 'web') {
@@ -430,6 +460,128 @@
     if (t) { t.el.remove(); delete S.timers[id]; }
   }
 
+  // ------------------------------------------------------------------ Formulaires
+  // Nelly demande une information plus simple à taper qu'à dicter (lien, date, couleur, photo…).
+  const INPUT_TYPES = { text: 'text', url: 'url', email: 'email', phone: 'tel', number: 'number', date: 'date', time: 'time', datetime: 'datetime-local' };
+
+  function fieldHtml(f, i) {
+    const id = `f-${i}`;
+    const req = f.required ? ' *' : '';
+    const label = `<label for="${id}">${esc(f.label)}${req}</label>`;
+    const help = f.help ? `<div class="help">${esc(f.help)}</div>` : '';
+    const def = f.default == null ? '' : f.default;
+    let input = '';
+    if (INPUT_TYPES[f.type]) {
+      const extra = ['min', 'max', 'step'].filter((k) => f[k] != null).map((k) => ` ${k}="${esc(f[k])}"`).join('');
+      input = `<input id="${id}" name="${esc(f.name)}" type="${INPUT_TYPES[f.type]}" placeholder="${esc(f.placeholder)}" value="${esc(def)}"${extra}>`;
+    } else if (f.type === 'textarea') {
+      input = `<textarea id="${id}" name="${esc(f.name)}" placeholder="${esc(f.placeholder)}">${esc(def)}</textarea>`;
+    } else if (f.type === 'color') {
+      input = `<input id="${id}" name="${esc(f.name)}" type="color" value="${esc(def || '#7c9cff')}">`;
+    } else if (f.type === 'range') {
+      const v = def === '' ? (f.min != null ? f.min : 50) : def;
+      input = `<input id="${id}" name="${esc(f.name)}" type="range" min="${f.min != null ? f.min : 0}" max="${f.max != null ? f.max : 100}" step="${f.step != null ? f.step : 1}" value="${esc(v)}">`;
+      return `<div class="f-field"><label for="${id}">${esc(f.label)}${req} <span class="f-range-value">${esc(v)}</span></label>${input}${help}</div>`;
+    } else if (f.type === 'boolean') {
+      return `<div class="f-field"><label class="f-toggle"><input id="${id}" name="${esc(f.name)}" type="checkbox" ${def ? 'checked' : ''}> ${esc(f.label)}</label>${help}</div>`;
+    } else if (f.type === 'select' || f.type === 'multiselect') {
+      const kind = f.type === 'select' ? 'radio' : 'checkbox';
+      const defs = Array.isArray(def) ? def : [def];
+      input = `<div class="f-chips">${(f.options || []).map((o) => `<label><input type="${kind}" name="${esc(f.name)}" value="${esc(o)}" ${defs.includes(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>`;
+    } else if (f.type === 'image') {
+      input = `<div class="f-photo" data-photo="${esc(f.name)}">
+        <input type="file" accept="image/*" capture="environment" hidden>
+        <button type="button" data-take>📷 Prendre une photo</button>
+        <button type="button" data-pick>🖼️ Choisir une image</button>
+        <img hidden alt=""><span class="status"></span></div>`;
+    }
+    return `<div class="f-field">${label}${input}${help}</div>`;
+  }
+
+  function openForm(msg) {
+    if (S.form) closeForm(true);
+    S.form = { id: msg.id, fields: msg.fields || [], uploads: {} };
+    $('form-title').textContent = msg.title || 'Nelly a besoin d\'une information';
+    $('form-message').textContent = msg.message || '';
+    $('form-submit').textContent = msg.submit_label || 'Valider';
+    $('form-error').textContent = '';
+    $('form-fields').innerHTML = S.form.fields.map(fieldHtml).join('');
+    $('form').classList.remove('hidden');
+    $('form-fields').querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => {
+      r.closest('.f-field').querySelector('.f-range-value').textContent = r.value;
+    }));
+    $('form-fields').querySelectorAll('[data-photo]').forEach(setupPhoto);
+    const first = $('form-fields').querySelector('input:not([type=hidden]):not([type=file]), textarea');
+    if (first && first.type !== 'range' && first.type !== 'checkbox' && first.type !== 'radio') setTimeout(() => first.focus(), 150);
+  }
+
+  function setupPhoto(box) {
+    const name = box.dataset.photo;
+    const file = box.querySelector('input[type=file]');
+    const status = box.querySelector('.status');
+    const img = box.querySelector('img');
+    box.querySelector('[data-take]').addEventListener('click', () => { file.setAttribute('capture', 'environment'); file.click(); });
+    box.querySelector('[data-pick]').addEventListener('click', () => { file.removeAttribute('capture'); file.click(); });
+    file.addEventListener('change', async () => {
+      const f = file.files && file.files[0];
+      if (!f) return;
+      img.src = URL.createObjectURL(f);
+      img.hidden = false;
+      status.textContent = 'Envoi…';
+      $('form-submit').disabled = true;
+      try {
+        const q = new URLSearchParams({ hub_id: hubId, token: S.token || '' });
+        const res = await fetch(`/api/hub/upload?${q}`, { method: 'POST', body: f, headers: { 'Content-Type': f.type || 'application/octet-stream' } });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Erreur');
+        S.form.uploads[name] = data.ref;
+        status.textContent = '✔ Photo prête';
+      } catch (e) {
+        status.textContent = 'Échec de l\'envoi : ' + e.message;
+      }
+      $('form-submit').disabled = false;
+    });
+  }
+
+  function readForm() {
+    const box = $('form-fields');
+    const values = {};
+    for (const f of S.form.fields) {
+      if (f.type === 'image') { values[f.name] = S.form.uploads[f.name] || null; continue; }
+      if (f.type === 'boolean') { values[f.name] = box.querySelector(`[name="${CSS.escape(f.name)}"]`).checked; continue; }
+      if (f.type === 'select') { const c = box.querySelector(`[name="${CSS.escape(f.name)}"]:checked`); values[f.name] = c ? c.value : null; continue; }
+      if (f.type === 'multiselect') { values[f.name] = Array.from(box.querySelectorAll(`[name="${CSS.escape(f.name)}"]:checked`)).map((c) => c.value); continue; }
+      const el = box.querySelector(`[name="${CSS.escape(f.name)}"]`);
+      values[f.name] = el ? el.value.trim() : null;
+    }
+    return values;
+  }
+
+  function closeForm(cancelled) {
+    if (!S.form) return;
+    if (cancelled) send({ type: 'form_cancel', id: S.form.id });
+    S.form = null;
+    $('form').classList.add('hidden');
+    $('form-fields').innerHTML = '';
+  }
+
+  $('form-box').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!S.form) return;
+    const values = readForm();
+    const missing = S.form.fields.filter((f) => f.required && f.type !== 'boolean' && (values[f.name] == null || values[f.name] === '' || (Array.isArray(values[f.name]) && !values[f.name].length)));
+    if (missing.length) {
+      $('form-error').textContent = 'À compléter : ' + missing.map((f) => f.label).join(', ');
+      return;
+    }
+    send({ type: 'form_result', id: S.form.id, values });
+    S.form = null;
+    $('form').classList.add('hidden');
+    $('form-fields').innerHTML = '';
+    playSound('success', 0.4);
+  });
+  $('form-cancel').addEventListener('click', () => closeForm(true));
+
   // ------------------------------------------------------------------ Contrôles
   $('btn-talk').addEventListener('click', async () => {
     await startAudio(true);
@@ -439,6 +591,7 @@
   $('btn-stop').addEventListener('click', () => {
     stopAudio();
     closeDisplay();
+    closeForm(true);
     setState('idle');
     send({ type: 'stop' });
   });

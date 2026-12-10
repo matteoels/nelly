@@ -12,7 +12,7 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from ..modules import Ctx
 from .prompts import build_system
@@ -139,10 +139,11 @@ class Brain:
     @staticmethod
     def _tool_result_content(result: Any) -> Any:
         """Un module peut renvoyer une image (clé _image en base64 JPEG) pour que Claude la voie."""
-        if isinstance(result, dict) and result.get("_image"):
-            text = {k: v for k, v in result.items() if k != "_image"}
+        if isinstance(result, dict) and (result.get("_image") or result.get("_images")):
+            images = ([result["_image"]] if result.get("_image") else []) + list(result.get("_images") or [])
+            text = {k: v for k, v in result.items() if k not in {"_image", "_images"}}
             return [
-                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": result["_image"]}},
+                *({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": img}} for img in images[:5]),
                 {"type": "text", "text": json.dumps(text, ensure_ascii=False, default=str)},
             ]
         if isinstance(result, str):
@@ -150,7 +151,9 @@ class Brain:
         return json.dumps(result if result is not None else {"ok": True}, ensure_ascii=False, default=str)
 
     # ------------------------------------------------------------------- main
-    async def handle(self, req: Request) -> Reply:
+    async def handle(self, req: Request, on_interim: Callable[[str], Awaitable[None]] | None = None) -> Reply:
+        """`on_interim` reçoit le texte que Claude écrit AVANT d'utiliser un outil
+        (ex : « Bien sûr, tu peux coller le lien sur l'écran ») pour le dire tout de suite."""
         client = self.client()
         user_id = req.user.get("id", "guest")
         conv_id = self.conversation_for(user_id)
@@ -172,6 +175,12 @@ class Brain:
                 continue
             if response.stop_reason != "tool_use":
                 break
+            interim = " ".join(b.text.strip() for b in response.content if b.type == "text" and b.text.strip())
+            if interim and on_interim:
+                try:
+                    await on_interim(interim)
+                except Exception:
+                    log.exception("Impossible de dire le texte intermédiaire")
             results = []
             for block in response.content:
                 if block.type != "tool_use":

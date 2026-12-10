@@ -242,15 +242,15 @@
       <div class="card"><h2>Ajouter une personne</h2>
         <div class="row">
           <div><label>Prénom</label><input id="nu-name" placeholder="Matteo"></div>
-          <div><label>Rôle</label><select id="nu-role"><option value="admin">Hôte (administrateur)</option><option value="member" selected>Membre</option><option value="child">Enfant</option></select></div>
+          <div><label>Rôle</label><select id="nu-role"><option value="admin">Hôte (administrateur)</option><option value="member" selected>Membre</option><option value="child">Enfant</option><option value="guest">Invité(e)</option></select></div>
           <div class="auto"><button class="primary" id="nu-add">Ajouter</button></div>
         </div>
       </div>
       ${users.map((u) => `<div class="card" data-user="${esc(u.id)}">
-        <h2>${esc(u.name)} ${u.presence === 'home' ? pill('à la maison', 'ok') : u.presence === 'away' ? pill('absent(e)') : ''}</h2>
+        <h2>${esc(u.name)} ${u.role === 'guest' ? pill('invité(e)', 'warn') : ''} ${u.presence === 'home' ? pill('à la maison', 'ok') : u.presence === 'away' ? pill('absent(e)') : ''}</h2>
         <div class="row">
           <div><label>Prénom</label><input data-f="name" value="${esc(u.name)}"></div>
-          <div><label>Rôle</label><select data-f="role">${['admin', 'member', 'child'].map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${{ admin: 'Hôte (administrateur)', member: 'Membre', child: 'Enfant' }[r]}</option>`).join('')}</select></div>
+          <div><label>Rôle</label><select data-f="role">${['admin', 'member', 'child', 'guest'].map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${{ admin: 'Hôte (administrateur)', member: 'Membre', child: 'Enfant', guest: 'Invité(e)' }[r]}</option>`).join('')}</select></div>
           <div><label>Surnoms (séparés par des virgules)</label><input data-f="aliases" value="${esc((u.aliases || []).join(', '))}"></div>
         </div>
         <div class="row">
@@ -631,6 +631,10 @@
       ['ha_url', 'Home Assistant : adresse (ex : http://192.168.1.10:8123)'], ['ha_token', 'Home Assistant : jeton longue durée', 'password'],
       ['presence_away_minutes', 'Absent(e) après X minutes sans signal du téléphone', 'number'],
       ['unknown_person_min_frames', 'Images avant d\'alerter pour un visage inconnu', 'number'],
+    ]],
+    ['Personnes inconnues', [
+      ['greet_strangers', 'Saluer une personne inconnue vue par la caméra d\'une pièce avec un hub, et faire connaissance', 'bool'],
+      ['stranger_cooldown_minutes', 'Délai minimum entre deux accueils dans la même pièce (minutes)', 'number'],
     ]],
     ['Mises à jour', [
       ['update_channel', 'Canal (stable ou beta)'], ['auto_update', 'Installer automatiquement', 'bool'], ['update_window', 'Fenêtre d\'installation (HH:MM-HH:MM)'],

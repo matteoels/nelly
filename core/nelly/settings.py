@@ -50,6 +50,8 @@ DEFAULTS: dict[str, Any] = {
     "ha_token": "",
     # Présence
     "presence_away_minutes": 15,
+    "greet_strangers": True,
+    "stranger_cooldown_minutes": 30,
     "unknown_person_min_frames": 2,
     # Mises à jour
     "update_channel": "stable",

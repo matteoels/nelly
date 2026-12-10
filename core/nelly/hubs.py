@@ -225,6 +225,7 @@ class HubManager:
             pinger.cancel()
             if self.conns.get(hub_id) is conn:
                 del self.conns[hub_id]
+                self.app.forms.cancel_all(hub_id)
                 if self.app.voice:
                     self.app.voice.drop(hub_id)
                 if conn.authenticated:
@@ -304,6 +305,12 @@ class HubManager:
         elif kind == "stop":
             if voice:
                 voice.cancel_listening(conn.id)
+            self.app.forms.cancel_all(conn.id)
+        elif kind == "form_result":
+            values = msg.get("values")
+            self.app.forms.resolve(conn.id, str(msg.get("id", "")), values if isinstance(values, dict) else {})
+        elif kind == "form_cancel":
+            self.app.forms.resolve(conn.id, str(msg.get("id", "")), None)
         elif kind == "event":
             await self.app.events.emit(
                 f"hub.{str(msg.get('name', 'event'))[:40]}", {"hub": conn.id, **(msg.get("data") or {})}

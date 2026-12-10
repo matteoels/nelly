@@ -46,6 +46,7 @@ async def list_modules(ctx: Ctx):
         "reason": {"type": "string", "description": "Pourquoi ce module est utile (affiché à l'hôte)"},
     },
     required=["name", "description", "actions", "code"],
+    sensitive=True,
 )
 async def propose(ctx: Ctx, name: str, description: str, actions: list, code: str, permissions: list | None = None, reason: str = ""):
     manifest = {

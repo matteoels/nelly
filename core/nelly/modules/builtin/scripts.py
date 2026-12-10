@@ -43,6 +43,7 @@ async def run(ctx: Ctx, steps: list):
     "Enregistrer une séquence sous un nom pour la relancer plus tard (« lance le mode cinéma »). " + STEPS_HELP,
     params={"name": {"type": "string"}, "description": {"type": "string"}, "steps": {"type": "array", "items": {"type": "object"}}},
     required=["name", "steps"],
+    sensitive=True,
 )
 async def save(ctx: Ctx, name: str, steps: list, description: str = ""):
     errors = validate_steps(steps, ctx.app.registry, "steps")
@@ -76,7 +77,7 @@ async def list_scripts(ctx: Ctx):
     return [{"name": r["name"], "description": r["description"]} for r in ctx.app.db.query("SELECT name, description FROM scripts ORDER BY name")]
 
 
-@module.action("delete", "Supprimer un script enregistré.", params={"name": {"type": "string"}}, required=["name"])
+@module.action("delete", "Supprimer un script enregistré.", params={"name": {"type": "string"}}, required=["name"], sensitive=True)
 async def delete(ctx: Ctx, name: str):
     ctx.app.db.execute("DELETE FROM scripts WHERE name = ?", (name.strip().lower(),))
     return {"deleted": name}

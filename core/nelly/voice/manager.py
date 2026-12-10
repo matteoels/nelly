@@ -172,12 +172,13 @@ class VoiceManager:
 
     def mark_speaking(self, hub_id: str, seconds: float, follow_up: bool = False) -> None:
         sess = self._session(hub_id)
-        sess.muted_until = time.time() + seconds + 0.6
+        # Les phrases sont mises en file sur le hub : la durée s'ajoute à ce qui est déjà en cours.
+        sess.muted_until = max(sess.muted_until, time.time()) + seconds + 0.6
         sess.segmenter.reset()
         sess.follow_up_pending = follow_up
         if follow_up:
             # Si le hub ne signale pas la fin de lecture, on ouvre l'écoute quand même.
-            self._schedule(hub_id, seconds + 0.8, self._open_follow_up)
+            self._schedule(hub_id, sess.muted_until - time.time() + 0.2, self._open_follow_up)
 
     def playback_done(self, hub_id: str) -> None:
         sess = self._session(hub_id)
@@ -392,6 +393,15 @@ class VoiceManager:
         except Exception as exc:
             log.exception("Enregistrement de la voix impossible")
             await self.app.speech.say(f"Désolée, je n'ai pas réussi à enregistrer ta voix. {exc}", [sess.hub_id])
+
+    async def enroll_from_samples(self, user_id: str, samples: list[bytes]) -> bool:
+        """Crée l'empreinte vocale à partir de phrases déjà dites (ex : un invité qui vient de se présenter)."""
+        usable = [s for s in samples if duration_seconds(s) >= 1.2]
+        if not self.speaker or not self.speaker_id_ready or len(usable) < 2:
+            return False
+        await asyncio.to_thread(self.speaker.enroll, user_id, usable)
+        await self.app.events.emit("voice.enrolled", {"user": user_id, "samples": len(usable)})
+        return True
 
     def forget_voice(self, user_id: str) -> None:
         if self.speaker:

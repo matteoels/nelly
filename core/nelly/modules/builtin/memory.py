@@ -40,6 +40,7 @@ async def remember(ctx: Ctx, text: str, about: str = "me"):
     "Oublier une information retenue (recherche par mots-clés).",
     params={"query": {"type": "string"}, "about": {"type": "string"}},
     required=["query"],
+    sensitive=True,
 )
 async def forget(ctx: Ctx, query: str, about: str = "me"):
     scope = _scope(ctx, about)

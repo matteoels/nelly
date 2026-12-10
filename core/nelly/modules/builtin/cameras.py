@@ -35,6 +35,7 @@ async def list_cameras(ctx: Ctx):
     "'la porte du garage est ouverte ?'). Tu recevras l'image.",
     params={"camera": {"type": "string", "description": "Nom de la caméra ou de sa pièce"}},
     required=["camera"],
+    sensitive=True,
 )
 async def look(ctx: Ctx, camera: str):
     cam = ctx.app.cameras.find(camera)
@@ -45,7 +46,7 @@ async def look(ctx: Ctx, camera: str):
     return {"camera": cam["name"], "room": cam["room"], "_image": base64.b64encode(_resize_jpeg(image)).decode()}
 
 
-@module.action("who_is_home", "Savoir qui est à la maison et dans quelle pièce (d'après téléphones, caméras et voix).")
+@module.action("who_is_home", "Savoir qui est à la maison et dans quelle pièce (d'après téléphones, caméras et voix).", sensitive=True)
 async def who_is_home(ctx: Ctx):
     out = []
     for p in ctx.app.presence.snapshot():
@@ -54,7 +55,7 @@ async def who_is_home(ctx: Ctx):
     return out
 
 
-@module.action("where_is", "Savoir où se trouve une personne.", params={"user": {"type": "string"}}, required=["user"])
+@module.action("where_is", "Savoir où se trouve une personne.", params={"user": {"type": "string"}}, required=["user"], sensitive=True)
 async def where_is(ctx: Ctx, user: str):
     found = ctx.app.users.find(user)
     if not found:

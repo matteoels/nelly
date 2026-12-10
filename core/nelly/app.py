@@ -10,6 +10,7 @@ from .brain import Brain
 from .config import Config
 from .db import Database
 from .events import EventBus
+from .forms import FormManager
 from .hubs import HubManager
 from .identity import Identifier
 from .integrations.cameras import CameraService
@@ -39,6 +40,7 @@ class App:
         self.registry = ModuleRegistry(self)
         self.brain = Brain(self)
         self.speech = Speech(self)
+        self.forms = FormManager(self)
         self.identity = Identifier(self)
         self.presence = PresenceTracker(self)
         self.automations = AutomationEngine(self)

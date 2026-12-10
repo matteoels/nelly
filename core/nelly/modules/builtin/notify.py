@@ -14,6 +14,7 @@ module = Module("notify", "Envoyer des notifications sur le téléphone des habi
         "priority": {"type": "integer", "minimum": 1, "maximum": 5, "description": "1 = discret, 3 = normal, 5 = urgent"},
         "camera": {"type": "string", "description": "Nom d'une caméra pour joindre sa photo (optionnel)"},
         "snapshot": {"type": "string", "description": "Chemin d'une capture déjà prise (fourni par un événement de caméra)"},
+        "image": {"type": "string", "description": "Photo reçue par un formulaire (valeur « upload:… ») à joindre"},
     },
     required=["message"],
 )
@@ -25,6 +26,7 @@ async def send(
     priority: int = 3,
     camera: str = "",
     snapshot: str = "",
+    image: str = "",
 ):
     app = ctx.app
     if user.lower() in {"all", "tous", "tout le monde"}:
@@ -39,8 +41,9 @@ async def send(
     else:
         raise ActionError("À qui faut-il envoyer la notification ?")
 
-    image = None
-    if snapshot:
+    upload = app.forms.upload_path(image) if image else None
+    image = upload.read_bytes() if upload else None
+    if snapshot and image is None:
         from pathlib import Path
 
         path = Path(snapshot)

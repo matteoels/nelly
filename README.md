@@ -15,6 +15,9 @@ pour commencer) dans chaque pièce comme oreilles, bouche et écran.
 | **Écouter** | Mot d'activation « Nelly » détecté en local, transcription en local (Whisper), on peut dire « Nelly, allume la télé » d'une traite |
 | **Choisir le bon hub** | Si plusieurs tablettes entendent, c'est celle qui a le mieux entendu qui répond |
 | **Reconnaître qui parle** | Empreinte vocale + visages vus par les caméras dans la pièce |
+| **Faire connaissance** | Une voix ou un visage inconnu ? « Bonjour ! Je ne crois pas qu'on se connaît… » : Nelly demande qui c'est et retient la personne comme invitée |
+| **Poser des questions** | Si la demande est floue, Nelly demande une précision ; le hub réécoute sans redire « Nelly » |
+| **Formulaires** | Quand la voix ne suffit pas (lien, date, couleur, photo…), un formulaire s'ouvre sur la tablette |
 | **Comprendre le contexte** | Heure, pièce, qui est là, chuchotement : la nuit ou si tu chuchotes, elle répond tout bas |
 | **Parler** | Voix française locale (Piper), volume adapté automatiquement |
 | **Afficher** | Cartes, listes, images, caméras en direct, minuteurs, textes sur l'écran des hubs |
@@ -63,6 +66,8 @@ Le guide complet, pas à pas : **[docs/INSTALLATION.md](docs/INSTALLATION.md)**.
 - [Caméras Reolink et reconnaissance faciale](docs/CAMERAS.md)
 - [Automatisations et scripts](docs/AUTOMATISATIONS.md)
 - [Modules : liste et création](docs/MODULES.md)
+- [Inconnus, invités et identités](docs/PERSONNES.md)
+- [Feuille de route : applications téléphone et ordinateur](docs/FEUILLE-DE-ROUTE.md)
 - [Mises à jour et publication d'une version](docs/MISES-A-JOUR.md)
 - [Architecture et protocole](docs/ARCHITECTURE.md)
 

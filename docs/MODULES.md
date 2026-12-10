@@ -19,12 +19,30 @@ Un **module** est un ensemble d'**actions**. Chaque action est à la fois :
 | `scripts` | `run`, `save`, `run_saved`, `list`, `delete` | séquences d'actions |
 | `cameras` | `list`, `look`, `who_is_home`, `where_is` | caméras et présence |
 | `homeassistant` | `search_entities`, `get_state`, `call_service` | TV, lumières, enceintes… |
-| `users` | `list`, `whoami`, `enroll_voice` | habitants, voix |
+| `input` | `ask` | formulaire sur l'écran du hub (texte, lien, date, heure, couleur, choix, photo…) et attente de la réponse |
+| `users` | `list`, `whoami`, `register_guest`, `i_am`, `enroll_voice` | habitants, invités, voix |
 | `modules` | `list`, `propose`, `enable` | gérer et proposer des modules |
 | `system` | `status`, `new_conversation` | état de Nelly |
 
 Chaque module peut être désactivé dans le panneau (Modules). Certaines actions sont réservées à
-l'hôte (rôle administrateur).
+l'hôte (rôle administrateur). Les actions **sensibles** (caméras, présence, automatisations,
+scripts, création de modules) sont refusées aux invités, aux inconnus et aux identités non
+vérifiées.
+
+## Formulaires sur la tablette (`input.ask`)
+
+Quand une information est difficile à dicter, Nelly ouvre un formulaire sur l'écran du hub et
+**attend** la réponse avant de continuer :
+
+> « Nelly, envoie un lien à Lisa. » → « Bien sûr, tu peux coller le lien sur l'écran. » → le
+> formulaire s'ouvre → tu colles le lien → Valider → « C'est envoyé sur le téléphone de Lisa. »
+
+Types de champs : `text`, `textarea`, `number`, `range` (curseur), `date`, `time`, `datetime`,
+`color`, `select` (un choix), `multiselect`, `boolean` (case à cocher), `url`, `email`, `phone`,
+`image` (photo prise avec la tablette ou choisie dans la galerie, que Claude peut voir et
+envoyer en notification), `user` (choisir un habitant).
+
+Le formulaire se ferme avec Annuler, le bouton stop, « Nelly, annule », ou après 3 minutes.
 
 ## Nelly crée ses propres modules
 

@@ -5,6 +5,23 @@ import { store } from './state.js';
 import * as E from './engine.js';
 import { toolsFor, runTool, restricted } from './tools.js';
 import { outfitText } from './images.js';
+import { callCompat, listCompatModels, PRESETS } from './compat.js';
+
+/** L'IA est-elle configurée ? (Claude avec sa clé, ou une IA compatible OpenAI avec la sienne) */
+export function aiReady() {
+  const s = store.s.settings;
+  if (s.provider === 'openai') return !!(s.llmBaseUrl && s.llmKey);
+  return !!s.apiKey;
+}
+
+export function aiLabel() {
+  const s = store.s.settings;
+  if (s.provider !== 'openai') return `Claude (${s.model})`;
+  const preset = Object.values(PRESETS).find((p) => (s.llmBaseUrl || '').startsWith(p.baseUrl.replace(/\/$/, '')));
+  return `${preset ? preset.name.replace(/ \(.*\)$/, '') : 'IA'} (${s.llmModel})`;
+}
+
+const callAI = (body) => (store.s.settings.provider === 'openai' ? callCompat(body) : callClaude(body));
 
 const API = 'https://api.anthropic.com/v1/messages';
 const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -88,6 +105,7 @@ async function callClaude(body) {
 }
 
 export async function listModels() {
+  if (store.s.settings.provider === 'openai') return listCompatModels();
   const res = await fetch('https://api.anthropic.com/v1/models?limit=100', {
     headers: { 'x-api-key': store.s.settings.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
   });
@@ -99,19 +117,21 @@ export async function listModels() {
 /** Traite une requête. `u` = carte du pipeline à compléter, `onInterim` = parole intermédiaire. */
 export async function think(req, u, onInterim = null) {
   const ctx = { user: req.user, hubId: req.hubId, room: req.room, env: req.env, source: req.source, personId: req.personId };
-  if (!store.s.settings.apiKey) return demo(req, ctx, u, onInterim);
+  if (!aiReady()) return demo(req, ctx, u, onInterim);
+  const openai = store.s.settings.provider === 'openai';
+  const model = openai ? store.s.settings.llmModel : store.s.settings.model;
 
   const convId = req.user.id;
   const history = store.rt.conversations[convId] = store.rt.conversations[convId] || [];
   const messages = [...history.slice(-20), { role: 'user', content: req.text }];
   const tools = toolsFor(ctx);
-  if (store.s.settings.webSearch) tools.push({ type: 'web_search_20250305', name: 'web_search', max_uses: 3 });
+  if (store.s.settings.webSearch && !openai) tools.push({ type: 'web_search_20250305', name: 'web_search', max_uses: 3 });
   if (tools.length) tools[tools.length - 1] = { ...tools[tools.length - 1], cache_control: { type: 'ephemeral' } };
-  E.step(u, 'acc', '🧠 Claude', `${store.s.settings.model} · ${tools.length} outils disponibles${restricted(ctx) ? ' (actions sensibles masquées)' : ''}`);
+  E.step(u, 'acc', '🧠 ' + aiLabel(), `${tools.length} outils disponibles${restricted(ctx) ? ' (actions sensibles masquées)' : ''}`);
   let final = '';
   try {
     for (let i = 0; i < 10; i++) {
-      const resp = await callClaude({ model: store.s.settings.model, max_tokens: 1024, system: systemPrompt(req), tools, messages });
+      const resp = await callAI({ model, max_tokens: 1024, system: systemPrompt(req), tools, messages });
       messages.push({ role: 'assistant', content: resp.content });
       const text = resp.content.filter((b) => b.type === 'text').map((b) => b.text.trim()).filter(Boolean).join(' ');
       if (resp.stop_reason === 'pause_turn') continue;
@@ -122,13 +142,13 @@ export async function think(req, u, onInterim = null) {
         let result, isError = false;
         try { result = await runTool(b.name, b.input || {}, ctx); } catch (e) { result = { error: String(e.message || e) }; isError = true; }
         E.step(u, isError ? 'err' : 'acc', `🧩 ${b.name.replace('__', '.')}`, JSON.stringify(b.input) + '\n→ ' + (isError ? result.error : JSON.stringify(Object.fromEntries(Object.entries(result || {}).filter(([k]) => !k.startsWith('_')))).slice(0, 300)));
-        if (result && result._preview) E.step(u, 'acc', '🖼️ Image envoyée à Claude', result._preview);
+        if (result && result._preview) E.step(u, 'acc', "🖼️ Image envoyée à l'IA", result._preview);
         results.push({ type: 'tool_result', tool_use_id: b.id, content: toolResult(result), is_error: isError });
       }
       messages.push({ role: 'user', content: results });
     }
   } catch (e) {
-    E.step(u, 'err', '⚠️ Erreur Claude', String(e.message || e));
+    E.step(u, 'err', "⚠️ Erreur de l'IA", String(e.message || e));
     return `Désolée, je n'arrive pas à réfléchir : ${e.message || e}`;
   }
   history.push({ role: 'user', content: req.text }, { role: 'assistant', content: final || "C'est fait." });
@@ -138,7 +158,7 @@ export async function think(req, u, onInterim = null) {
 // =====================================================================
 // Mode démo (sans clé API) : quelques phrases reconnues pour montrer le fonctionnement.
 async function demo(req, ctx, u, onInterim) {
-  E.step(u, 'warn', '🧠 Mode démo', 'Pas de clé API : réponses préprogrammées. Ajoute ta clé Claude dans ⚙️ Réglages pour une vraie conversation.');
+  E.step(u, 'warn', '🧠 Mode démo', 'Pas de clé API : réponses préprogrammées. Ajoute une clé Claude, ou une clé Gemini gratuite, dans ⚙️ Réglages pour une vraie conversation.');
   const t = E.norm(req.text);
   const call = async (name, args) => {
     try {

@@ -62,11 +62,12 @@ class Status:
     tts: str = "arrêté"
     speaker_id: str = "arrêté"
     tts_label: str = ""
+    tts_warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {
-            "stt": self.stt, "tts": self.tts, "tts_voice": self.tts_label,
+            "stt": self.stt, "tts": self.tts, "tts_voice": self.tts_label, "tts_warnings": self.tts_warnings[-3:],
             "speaker_id": self.speaker_id, "errors": self.errors[-5:],
         }
 
@@ -158,11 +159,18 @@ class VoiceManager:
                 engine=s.get("tts_engine"),
                 pocket_voice=s.get("tts_pocket_voice"),
                 quality=s.get("tts_quality"),
+                elevenlabs={
+                    "api_key": s.get("elevenlabs_api_key"),
+                    "voice_id": s.get("elevenlabs_voice_id"),
+                    "model": s.get("elevenlabs_model"),
+                },
+                cache_dir=self.app.config.path("tts-cache"),
             )
             await asyncio.to_thread(tts.load)
             self.tts = tts
             self._status.tts = "prêt"
             self._status.tts_label = tts.label
+            self._status.tts_warnings = list(tts.warnings)
             self._status.errors.extend(f"Synthèse vocale : {w}" for w in tts.warnings)
         except Exception as exc:
             log.exception("Synthèse vocale indisponible (les hubs utiliseront leur voix intégrée)")

@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import logging
 import threading
+import time
 import wave
 from pathlib import Path
 
@@ -86,8 +87,15 @@ PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
 
 # Moteurs de synthèse disponibles (réglage « tts_engine »).
 TTS_ENGINES = {
-    "pocket": "Pocket TTS de Kyutai (voix naturelle, recommandée)",
+    "elevenlabs": "ElevenLabs (voix studio, sur Internet)",
+    "pocket": "Pocket TTS de Kyutai (voix naturelle, sur le PC)",
     "piper": "Piper (léger, voix plus mécanique)",
+}
+ELEVENLABS_API = "https://api.elevenlabs.io"
+ELEVENLABS_MODELS = {
+    "eleven_multilingual_v2": "Multilingual v2 (stable, très naturelle)",
+    "eleven_v4": "v4 (la plus expressive, un peu plus lente)",
+    "eleven_flash_v2_5": "Flash v2.5 (très rapide, moitié moins de crédits)",
 }
 # Qualité Pocket TTS → modèle (« haute » = 24 couches : plus naturel, environ 3 fois plus lent).
 POCKET_MODELS = {"normale": "french", "haute": "french_24l"}
@@ -201,6 +209,113 @@ class PocketEngine:
         return effects.time_stretch(Audio(samples, int(self.model.sample_rate)), speed)
 
 
+class ElevenLabsError(Exception):
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+    @property
+    def quota(self) -> bool:
+        m = self.message.lower()
+        return self.status == 401 and ("quota" in m or "credits" in m or "crédits" in m) or self.status == 402
+
+
+def elevenlabs_request(method: str, path: str, api_key: str, body: dict | None = None, params: dict | None = None,
+                       timeout: float = 20):
+    import httpx
+
+    try:
+        r = httpx.request(method, ELEVENLABS_API + path, headers={"xi-api-key": api_key, "Accept": "*/*"},
+                          json=body, params=params, timeout=timeout)
+    except httpx.HTTPError as exc:
+        raise ElevenLabsError(0, f"connexion impossible ({exc.__class__.__name__})")
+    if r.status_code >= 400:
+        try:
+            detail = r.json().get("detail")
+            message = detail.get("message") or detail.get("status") if isinstance(detail, dict) else str(detail)
+            if isinstance(detail, dict) and detail.get("status"):
+                message = f"{detail.get('status')} : {detail.get('message', '')}"
+        except Exception:
+            message = r.text[:200]
+        raise ElevenLabsError(r.status_code, str(message or r.reason_phrase))
+    return r
+
+
+class ElevenLabsEngine:
+    """ElevenLabs : voix de qualité studio, calculée sur leurs serveurs (seul le texte à dire est envoyé).
+
+    Les phrases courtes (« D'accord », « Bienvenue Matteo ») sont gardées en cache sur le disque
+    pour ne pas dépenser deux fois les mêmes crédits.
+    """
+
+    name = "elevenlabs"
+    RATE = 24000
+    CACHE_MAX_CHARS = 160
+    CACHE_MAX_FILES = 400
+
+    def __init__(self, api_key: str, voice_id: str, model: str, cache_dir: Path | None = None) -> None:
+        self.api_key = (api_key or "").strip()
+        self.voice_id = (voice_id or "").strip()
+        self.model = model or "eleven_multilingual_v2"
+        self.cache_dir = cache_dir
+        self.voice_name = ""
+        self.warning = ""
+
+    @property
+    def label(self) -> str:
+        return f"ElevenLabs · {self.voice_name or self.voice_id} ({self.model})"
+
+    def load(self) -> None:
+        if not self.api_key or not self.voice_id:
+            raise RuntimeError("clé API ou identifiant de voix ElevenLabs manquant")
+        try:
+            data = elevenlabs_request("GET", f"/v1/voices/{self.voice_id}", self.api_key).json()
+            self.voice_name = data.get("name") or ""
+        except ElevenLabsError as exc:
+            if exc.status in (401, 403, 404, 422) and not exc.quota:
+                raise RuntimeError(f"ElevenLabs refuse la clé ou la voix ({exc.status} : {exc.message})")
+            # Pas d'Internet au démarrage : on garde le moteur, le secours prendra le relais si besoin.
+            self.warning = f"ElevenLabs injoignable au démarrage ({exc.message})."
+            log.warning(self.warning)
+
+    def _cache_path(self, text: str, speed: float) -> Path | None:
+        if not self.cache_dir or len(text) > self.CACHE_MAX_CHARS:
+            return None
+        import hashlib
+
+        key = hashlib.sha1(f"{self.voice_id}|{self.model}|{speed:.2f}|{text}".encode()).hexdigest()
+        return self.cache_dir / f"{key}.pcm"
+
+    def _prune_cache(self) -> None:
+        try:
+            files = sorted(self.cache_dir.glob("*.pcm"), key=lambda p: p.stat().st_mtime)
+            for f in files[: max(0, len(files) - self.CACHE_MAX_FILES)]:
+                f.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def synthesize(self, text: str, speed: float = 1.0) -> Audio:
+        cache = self._cache_path(text, speed)
+        if cache and cache.exists():
+            cache.touch()
+            pcm = cache.read_bytes()
+        else:
+            body: dict = {"text": text, "model_id": self.model}
+            if abs(speed - 1.0) > 0.01:
+                body["voice_settings"] = {"speed": max(0.7, min(1.2, speed))}
+            pcm = elevenlabs_request(
+                "POST", f"/v1/text-to-speech/{self.voice_id}", self.api_key, body=body,
+                params={"output_format": f"pcm_{self.RATE}"}, timeout=30,
+            ).content
+            if cache:
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                cache.write_bytes(pcm)
+                self._prune_cache()
+        samples = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2").astype(np.float32) / 32768.0
+        return Audio(samples, self.RATE)
+
+
 def trim_silence(audio: Audio, threshold_db: float = -45.0, keep_start: float = 0.05, keep_end: float = 0.18) -> Audio:
     """Enlève les blancs au début et à la fin (les moteurs en ajoutent souvent)."""
     x = audio.samples
@@ -221,7 +336,7 @@ def trim_silence(audio: Audio, threshold_db: float = -45.0, keep_start: float = 
 
 
 class TTS:
-    """Synthèse vocale de Nelly : moteur choisi (avec repli sur Piper), nettoyage du texte, effet."""
+    """Synthèse vocale de Nelly : moteur choisi + moteur local de secours, texte préparé, effet."""
 
     def __init__(
         self,
@@ -230,14 +345,21 @@ class TTS:
         engine: str = "piper",
         pocket_voice: str = POCKET_DEFAULT_VOICE,
         quality: str = "normale",
+        elevenlabs: dict | None = None,
+        cache_dir: Path | None = None,
     ) -> None:
         self.voice_name = voice_name  # voix Piper (moteur principal ou de secours)
         self.models_dir = models_dir
         self.preferred = engine if engine in TTS_ENGINES else "pocket"
         self.pocket_voice = pocket_voice
         self.quality = quality
-        self.engine: PiperEngine | PocketEngine | None = None
+        self.elevenlabs = elevenlabs or {}
+        self.cache_dir = cache_dir
+        self.engine = None  # moteur principal
+        self.fallback = None  # moteur local utilisé si le principal (en ligne) échoue
         self.warnings: list[str] = []
+        self.last_error = ""
+        self._pause_until = 0.0
         self._lock = threading.Lock()
 
     @property
@@ -246,34 +368,78 @@ class TTS:
 
     @property
     def label(self) -> str:
-        return self.engine.label if self.engine else "aucune"
+        if not self.engine:
+            return "aucune"
+        if self.fallback and self.fallback is not self.engine:
+            return f"{self.engine.label} · secours : {self.fallback.label}"
+        return self.engine.label
 
-    def load(self) -> None:
-        self.warnings = []
-        if self.preferred == "pocket":
+    def _load_local(self, prefer_pocket: bool):
+        if prefer_pocket:
             engine = PocketEngine(self.pocket_voice, self.quality)
             try:
                 engine.load()
-                self.engine = engine
                 if engine.warning:
                     self.warnings.append(engine.warning)
-                log.info("Voix prête : %s", engine.label)
-                return
+                return engine
             except Exception as exc:
                 msg = f"Pocket TTS indisponible ({exc}) : voix Piper utilisée à la place."
                 log.warning(msg)
                 self.warnings.append(msg)
         engine = PiperEngine(self.voice_name, self.models_dir)
         engine.load()
-        self.engine = engine
-        log.info("Voix prête : %s", engine.label)
+        return engine
+
+    def load(self) -> None:
+        self.warnings = []
+        if self.preferred == "elevenlabs":
+            cfg = self.elevenlabs
+            engine = ElevenLabsEngine(cfg.get("api_key", ""), cfg.get("voice_id", ""), cfg.get("model", ""), self.cache_dir)
+            try:
+                engine.load()
+                if engine.warning:
+                    self.warnings.append(engine.warning)
+                self.engine = engine
+            except Exception as exc:
+                msg = f"ElevenLabs indisponible ({exc}) : voix locale utilisée."
+                log.warning(msg)
+                self.warnings.append(msg)
+            try:
+                self.fallback = self._load_local(prefer_pocket=True)
+            except Exception:
+                if self.engine is None:
+                    raise
+                log.exception("Aucune voix locale de secours")
+            self.engine = self.engine or self.fallback
+        else:
+            self.engine = self._load_local(prefer_pocket=self.preferred == "pocket")
+            self.fallback = None
+        log.info("Voix prête : %s", self.label)
+
+    def _synthesize_raw(self, spoken: str, speed: float) -> Audio:
+        engine = self.engine
+        if isinstance(engine, ElevenLabsEngine):
+            if time.time() >= self._pause_until or not self.fallback:
+                try:
+                    audio = engine.synthesize(spoken, speed)
+                    self.last_error = ""
+                    return audio
+                except ElevenLabsError as exc:
+                    if not self.fallback:
+                        raise
+                    # Crédits épuisés : on n'insiste pas pendant une heure. Autre erreur : une minute.
+                    self._pause_until = time.time() + (3600 if exc.quota else 60)
+                    self.last_error = f"ElevenLabs : {exc.message}" + (" (crédits épuisés ?)" if exc.quota else "")
+                    log.warning("%s → voix locale", self.last_error)
+            engine = self.fallback
+        return engine.synthesize(spoken, speed)
 
     def synthesize_audio(self, text: str, speed: float = 1.0, effect: str = "aucun", amount: float = 0.5) -> Audio:
         if self.engine is None:
             raise RuntimeError("Synthèse vocale non chargée")
         spoken = prepare_text(text) or text
         with self._lock:  # les moteurs ne sont pas prévus pour plusieurs synthèses en même temps
-            audio = self.engine.synthesize(spoken, speed)
+            audio = self._synthesize_raw(spoken, speed)
         return effects.apply(trim_silence(audio), effect, amount)
 
     def synthesize(self, text: str, speed: float = 1.0, effect: str = "aucun", amount: float = 0.5) -> tuple[bytes, float]:

@@ -18,9 +18,15 @@ DEFAULTS: dict[str, Any] = {
     ),
     "language": "fr",
     # IA
+    "llm_provider": "anthropic",
     "anthropic_api_key": "",
     "model_main": "claude-sonnet-5-5",
     "model_fast": "claude-haiku-5-5",
+    # IA « compatible OpenAI » (Gemini gratuit, Groq, OpenRouter, Ollama…) si llm_provider = "openai"
+    "llm_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "llm_api_key": "",
+    "llm_model_main": "gemini-3.8-flash",
+    "llm_model_fast": "",
     "max_tokens": 1024,
     "web_search": True,
     "conversation_timeout_minutes": 30,
@@ -32,6 +38,9 @@ DEFAULTS: dict[str, Any] = {
     "wake_stt_model": "base",
     "stt_threads": 4,
     "tts_engine": "pocket",
+    "elevenlabs_api_key": "",
+    "elevenlabs_voice_id": "",
+    "elevenlabs_model": "eleven_multilingual_v2",
     "tts_pocket_voice": "estelle",
     "tts_quality": "normale",
     "tts_effect": "vaisseau",
@@ -64,7 +73,7 @@ DEFAULTS: dict[str, Any] = {
     "update_window": "03:00-05:00",
 }
 
-SECRET_KEYS = {"anthropic_api_key", "ha_token"}
+SECRET_KEYS = {"anthropic_api_key", "ha_token", "llm_api_key", "elevenlabs_api_key"}
 
 # Valeurs pouvant être fournies par le fichier .env au premier démarrage.
 ENV_SEEDS = {

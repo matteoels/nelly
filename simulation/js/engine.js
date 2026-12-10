@@ -2,6 +2,7 @@
 // (son → hubs, mot d'activation, arbitrage, identité, présence, caméras, visiteurs,
 // minuteurs, automatisations) en JavaScript dans le navigateur.
 import { store, uid, slug } from './state.js';
+import { cloudVoiceReady, speakCloud, stopCloud } from './voice.js';
 import * as geo from './geometry.js';
 import { cameraView, portrait } from './images.js';
 import { think } from './brain.js';
@@ -166,22 +167,33 @@ export function say(text, hubIds, { env = {}, followUp = false, volume = null } 
       resolve();
     };
     const estimate = Math.max(1500, text.length * 65);
-    if (store.s.settings.tts && window.speechSynthesis) {
-      const u = utterance(text, vol);
-      let done = false;
-      const end = () => { if (!done) { done = true; finish(); } };
-      u.onend = end;
-      u.onerror = end;
-      speechSynthesis.speak(u);
-      setTimeout(end, estimate + 4000);
+    const browser = () => {
+      if (store.s.settings.tts && window.speechSynthesis) {
+        const u = utterance(text, vol);
+        let done = false;
+        const end = () => { if (!done) { done = true; finish(); } };
+        u.onend = end;
+        u.onerror = end;
+        speechSynthesis.speak(u);
+        setTimeout(end, estimate + 4000);
+      } else {
+        setTimeout(finish, estimate);
+      }
+    };
+    if (store.s.settings.tts && cloudVoiceReady()) {
+      speakCloud(text, vol).then(finish).catch((e) => {
+        if (!say.warned) { toast(`${e.message} : voix du navigateur utilisée.`); say.warned = true; setTimeout(() => { say.warned = false; }, 60000); }
+        browser();
+      });
     } else {
-      setTimeout(finish, estimate);
+      browser();
     }
   }));
   return speechChain;
 }
 
 export function stopSpeech() {
+  stopCloud();
   if (window.speechSynthesis) speechSynthesis.cancel();
 }
 

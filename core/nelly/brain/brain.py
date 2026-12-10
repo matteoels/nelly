@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from ..modules import Ctx
+from .openai_compat import PRESETS, CompatError, OpenAICompatClient
 from .prompts import build_system
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -50,21 +51,56 @@ class Brain:
     def __init__(self, app: "App") -> None:
         self.app = app
         self._client = None
-        self._client_key: str | None = None
+        self._client_key: tuple | None = None
 
     # ---------------------------------------------------------------- client
+    @property
+    def provider(self) -> str:
+        """« anthropic » (Claude) ou « openai » (toute API compatible OpenAI : Gemini, Groq, Ollama…)."""
+        return "openai" if self.app.settings.get("llm_provider") == "openai" else "anthropic"
+
+    @property
+    def ai_name(self) -> str:
+        return "Claude" if self.provider == "anthropic" else "l'IA"
+
+    def ready(self) -> bool:
+        s = self.app.settings
+        if self.provider == "anthropic":
+            return bool(s.get("anthropic_api_key"))
+        base = str(s.get("llm_base_url") or "")
+        return bool(base and (s.get("llm_api_key") or "localhost" in base or "host.docker.internal" in base or "11434" in base))
+
     def client(self):
-        key = self.app.settings.get("anthropic_api_key")
+        s = self.app.settings
+        if self.provider == "openai":
+            base, key = str(s.get("llm_base_url") or ""), str(s.get("llm_api_key") or "")
+            if not self.ready():
+                raise BrainError(
+                    "Il me manque l'adresse ou la clé de l'IA. Ajoute-les dans le panneau d'administration, rubrique Réglages."
+                )
+            ident = ("openai", base, key)
+            if self._client is None or ident != self._client_key:
+                self._client = OpenAICompatClient(base, key)
+                self._client_key = ident
+            return self._client
+        key = s.get("anthropic_api_key")
         if not key:
             raise BrainError(
                 "Je n'ai pas encore de clé API Claude. Ajoute-la dans le panneau d'administration, rubrique Réglages."
             )
-        if self._client is None or key != self._client_key:
+        if self._client is None or ("anthropic", key) != self._client_key:
             from anthropic import AsyncAnthropic
 
             self._client = AsyncAnthropic(api_key=key, max_retries=2, timeout=60)
-            self._client_key = key
+            self._client_key = ("anthropic", key)
         return self._client
+
+    def model(self, fast: bool = False) -> str:
+        s = self.app.settings
+        if self.provider == "openai":
+            main = s.get("llm_model_main") or PRESETS["gemini"]["model"]
+            return (s.get("llm_model_fast") or main) if fast else main
+        return s.get("model_fast" if fast else "model_main")
 
     async def list_models(self) -> list[dict[str, Any]]:
         client = self.client()
@@ -123,6 +159,8 @@ class Brain:
     # ------------------------------------------------------------------ tools
     def _tools(self, ctx: Ctx) -> list[dict[str, Any]]:
         tools = self.app.registry.tools_for(ctx)
+        if self.provider == "openai":
+            return tools  # pas de recherche web « serveur » ni de cache de prompt hors Claude
         if self.app.settings.get("web_search"):
             tools.append(
                 {
@@ -162,7 +200,7 @@ class Brain:
         ctx = Ctx(app=self.app, user=req.user, hub_id=req.hub_id, room=req.room, env=req.env, source=req.source)
         system = build_system(self.app, req)
         tools = self._tools(ctx)
-        model = self.app.settings.get("model_main")
+        model = self.model()
         max_tokens = int(self.app.settings.get("max_tokens"))
         calls: list[dict[str, Any]] = []
         self._save(conv_id, "user", req.text, {"hub": req.hub_id, "room": req.room, "source": req.source})
@@ -208,11 +246,13 @@ class Brain:
         return Reply(text=text, conversation_id=conv_id, tool_calls=calls)
 
     async def _create(self, client, model, max_tokens, system, tools, messages):
-        import anthropic
-
         kwargs: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "system": system, "messages": messages}
         if tools:
             kwargs["tools"] = tools
+        if isinstance(client, OpenAICompatClient):
+            return await self._create_compat(client, model, kwargs)
+        import anthropic
+
         try:
             return await client.messages.create(**kwargs)
         except anthropic.AuthenticationError:
@@ -235,10 +275,27 @@ class Brain:
         except anthropic.APIStatusError as exc:
             raise BrainError(f"Claude a renvoyé une erreur ({exc.status_code}). Réessaie dans un instant.")
 
+    async def _create_compat(self, client: OpenAICompatClient, model: str, kwargs: dict[str, Any]):
+        try:
+            return await client.messages.create(**kwargs)
+        except CompatError as exc:
+            log.warning("IA compatible OpenAI : %s %s", exc.status, exc.message)
+            if exc.status in (401, 403):
+                raise BrainError("La clé de l'IA est refusée. Vérifie-la dans le panneau d'administration.")
+            if exc.status == 404:
+                raise BrainError(f"Le modèle {model} n'existe pas chez ce fournisseur. Choisis-en un autre dans les réglages.")
+            if exc.status == 429:
+                raise BrainError("J'ai atteint la limite gratuite de l'IA pour le moment. Réessaie un peu plus tard.")
+            if exc.status == 0:
+                raise BrainError("Je n'arrive pas à joindre l'IA. La connexion Internet fonctionne ?")
+            if exc.status == 400:
+                raise BrainError("L'IA a refusé la requête : " + exc.message[:160])
+            raise BrainError(f"L'IA a renvoyé une erreur ({exc.status}). Réessaie dans un instant.")
+
     async def generate(self, prompt: str, user: dict[str, Any] | None = None, fast: bool = True) -> str:
         """Texte court généré sans outils (utilisé par les automatisations)."""
         client = self.client()
-        model = self.app.settings.get("model_fast" if fast else "model_main")
+        model = self.model(fast)
         req = Request(text=prompt, user=user or {"id": "guest", "name": "Invité", "role": "guest"}, source="automation")
         response = await self._create(
             client,

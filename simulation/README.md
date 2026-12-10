@@ -11,8 +11,12 @@ Une maison virtuelle pour essayer Nelly sans matériel, directement dans le navi
 - Inconnus, invités, formulaires, photo par la tablette, lumières, minuteurs, automatisations,
   nuit et chuchotement : tout fonctionne comme sur le vrai serveur.
 
-Avec une clé API Claude (⚙️ Réglages), c'est le vrai Claude qui répond (la clé reste dans ton
-navigateur et n'est envoyée qu'à api.anthropic.com). Sans clé, un mode démo comprend quelques phrases.
+Avec une clé API (⚙️ Réglages → Cerveau), une vraie IA répond : Claude, ou gratuitement Google
+Gemini, Groq ou OpenRouter. Les clés restent dans ton navigateur et ne sont envoyées qu'au
+fournisseur choisi. Sans clé, un mode démo comprend quelques phrases.
+
+La voix peut être celle du navigateur, ou une voix ElevenLabs créée par IA (⚙️ Réglages → Voix),
+avec l'effet « IA de vaisseau » calculé en WebAudio, comme sur le vrai serveur.
 
 Aucune installation : HTML, CSS et JavaScript (modules ES), sans dépendance. Pour le lancer en local :
 

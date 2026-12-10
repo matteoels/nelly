@@ -161,3 +161,4 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
   #side { width: auto; border-left: none; }
   #topbar { flex-wrap: wrap; height: auto; padding: 8px 12px; }
 }
+#modal-box a { color: #8fb0ff; }

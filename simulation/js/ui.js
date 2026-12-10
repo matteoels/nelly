@@ -4,7 +4,9 @@ import * as geo from './geometry.js';
 import * as E from './engine.js';
 import { cameraView, portrait, hubPhoto, outfitText } from './images.js';
 import { uploads } from './tools.js';
-import { listModels } from './brain.js';
+import { listModels, aiReady, aiLabel } from './brain.js';
+import { PRESETS as AI_PRESETS } from './compat.js';
+import { EFFECTS, MODELS as EL_MODELS, listVoices as elVoices, credits as elCredits, speakCloud, stopCloud } from './voice.js';
 import { renderMap, remove } from './render.js';
 
 const rt = store.rt;
@@ -20,8 +22,8 @@ export function renderHeader() {
   $('#sim-clock').textContent = now.toTimeString().slice(0, 5);
   $('#sim-mode').textContent = E.isNight() ? '🌙 nuit' : '☀️ jour';
   $('#sim-mode').className = 'pill ' + (E.isNight() ? 'acc' : 'warn');
-  const key = !!store.s.settings.apiKey;
-  $('#brain-mode').textContent = key ? `🧠 Claude (${store.s.settings.model})` : '🧠 mode démo — ajoute ta clé dans Réglages';
+  const key = aiReady();
+  $('#brain-mode').textContent = key ? `🧠 ${aiLabel()}` : '🧠 mode démo — ajoute une clé dans Réglages';
   $('#brain-mode').className = 'pill ' + (key ? 'ok' : 'warn');
 }
 
@@ -498,12 +500,25 @@ export function openSettings() {
   const box = $('#modal-box');
   const now = store.now();
   box.innerHTML = `<h2>⚙️ Réglages de la simulation</h2>
-    <h3>Cerveau (Claude)</h3>
-    <label>Clé API Claude (gardée uniquement dans ton navigateur)</label>
-    <div class="row"><div><input type="password" id="st-key" value="${esc(s.apiKey)}" placeholder="sk-ant-…" autocomplete="off"></div><button class="auto" id="st-models">Charger les modèles</button></div>
-    <label>Modèle</label><input id="st-model" value="${esc(s.model)}" list="st-model-list"><datalist id="st-model-list"></datalist>
-    <label class="inline"><input type="checkbox" id="st-web" ${s.webSearch ? 'checked' : ''}> Autoriser la recherche web (météo, actualités…)</label>
-    <p class="muted">Sans clé, la simulation fonctionne en « mode démo » (quelques phrases reconnues). La clé est envoyée directement à api.anthropic.com depuis ton navigateur, jamais ailleurs. Chaque phrase coûte un appel API.</p>
+    <h3>Cerveau (IA)</h3>
+    <label>Fournisseur</label>
+    <select id="st-provider"><option value="anthropic" ${s.provider !== 'openai' ? 'selected' : ''}>Claude (Anthropic) : le meilleur, payant</option><option value="openai" ${s.provider === 'openai' ? 'selected' : ''}>Gratuit : Gemini, Groq ou OpenRouter</option></select>
+    <div data-p="anthropic">
+      <label>Clé API Claude (gardée uniquement dans ton navigateur)</label>
+      <input type="password" id="st-key" value="${esc(s.apiKey)}" placeholder="sk-ant-…" autocomplete="off">
+      <label>Modèle</label><input id="st-model" value="${esc(s.model)}" list="st-model-list">
+      <label class="inline"><input type="checkbox" id="st-web" ${s.webSearch ? 'checked' : ''}> Autoriser la recherche web (météo, actualités…)</label>
+    </div>
+    <div data-p="openai">
+      <div class="row" style="flex-wrap:wrap">${Object.entries(AI_PRESETS).map(([id, p]) => `<button class="auto" type="button" data-ai-preset="${id}">${esc(p.name)}</button>`).join('')}</div>
+      <p class="muted" id="st-ai-info">Choisis un fournisseur ci-dessus, crée ta clé gratuite sur son site et colle-la ici. Gemini est le plus complet (il voit aussi les images).</p>
+      <label>Adresse de l'API</label><input id="st-base" value="${esc(s.llmBaseUrl)}">
+      <label>Clé API (gardée uniquement dans ton navigateur)</label><input type="password" id="st-llmkey" value="${esc(s.llmKey)}" autocomplete="off">
+      <label>Modèle</label><input id="st-llmmodel" value="${esc(s.llmModel)}" list="st-model-list">
+      <p class="muted">Gratuit, mais limité (requêtes par minute et par jour), et le fournisseur peut utiliser ce qui lui est envoyé pour améliorer ses produits. Parfait pour tester.</p>
+    </div>
+    <datalist id="st-model-list"></datalist>
+    <div class="row"><div class="muted">Sans clé : « mode démo » (quelques phrases reconnues).</div><button class="auto" id="st-models">Charger les modèles</button></div>
     <h3>Maison</h3>
     <div class="row"><div><label>Nom de l'assistante</label><input id="st-name" value="${esc(s.assistantName)}"></div><div><label>Nom de la maison</label><input id="st-home" value="${esc(s.homeName)}"></div></div>
     <h3>Heure</h3>
@@ -513,14 +528,27 @@ export function openSettings() {
     <label>Quel hub répond quand plusieurs entendent ?</label>
     <select id="st-sel"><option value="loudest" ${s.hubSelection === 'loudest' ? 'selected' : ''}>Celui qui a entendu le plus fort</option><option value="gaze" ${s.hubSelection === 'gaze' ? 'selected' : ''}>Celui que la personne regarde (sinon le plus fort)</option></select>
     <label class="inline"><input type="checkbox" id="st-greet" ${s.greetStrangers ? 'checked' : ''}> Saluer les personnes inconnues vues par une caméra</label>
-    <label class="inline"><input type="checkbox" id="st-tts" ${s.tts ? 'checked' : ''}> Faire parler Nelly à voix haute (voix du navigateur)</label>
+    <label class="inline"><input type="checkbox" id="st-tts" ${s.tts ? 'checked' : ''}> Faire parler Nelly à voix haute</label>
     <h3>Voix</h3>
-    <label>Voix de Nelly dans le simulateur</label>
-    <select id="st-voice"></select>
+    <label>Moteur de voix</label>
+    <select id="st-vengine"><option value="browser" ${s.voiceEngine !== 'elevenlabs' ? 'selected' : ''}>Voix du navigateur (gratuite, assez robotique)</option><option value="elevenlabs" ${s.voiceEngine === 'elevenlabs' ? 'selected' : ''}>ElevenLabs : voix studio créée par IA (10 min gratuites par mois)</option></select>
+    <div data-v="elevenlabs">
+      <label>Clé API ElevenLabs (elevenlabs.io → Developers → API Keys)</label><input type="password" id="st-elkey" value="${esc(s.elKey)}" autocomplete="off">
+      <label>Ta voix</label>
+      <div class="row"><div><select id="st-elvoice">${s.elVoice ? `<option value="${esc(s.elVoice)}" selected>Voix enregistrée (${esc(s.elVoice)})</option>` : '<option value="">Clique sur « Mes voix »</option>'}</select></div><button class="auto" type="button" id="st-elload">Mes voix</button></div>
+      <p class="muted" id="st-elinfo">Crée ta voix sur elevenlabs.io → Voices → Voice Design (décris-la : « Native French. Female, early 30s. Calm onboard AI assistant… »), ajoute-la à tes voix, puis clique sur « Mes voix ».</p>
+      <div class="row"><div><label>Modèle</label><select id="st-elmodel">${Object.entries(EL_MODELS).map(([id, n]) => `<option value="${id}" ${s.elModel === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+        <div><label>Effet</label><select id="st-effect">${Object.entries(EFFECTS).map(([id, n]) => `<option value="${id}" ${s.voiceEffect === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div></div>
+      <label>Dosage de l'effet : <b id="st-amount-v"></b></label><input type="range" id="st-amount" min="0" max="1" step="0.05" value="${s.voiceEffectAmount ?? 0.45}">
+    </div>
+    <div data-v="browser">
+      <label>Voix du navigateur</label>
+      <select id="st-voice"></select>
+      <label>Hauteur : <b id="st-pitch-v"></b></label><input type="range" id="st-pitch" min="0.7" max="1.4" step="0.02" value="${s.voicePitch || 1}">
+      <p class="muted">Les voix « Natural » de Microsoft Edge (Denise, Vivienne, Charline) sont les meilleures voix de navigateur. Pour une vraie voix d'IA, choisis ElevenLabs.</p>
+    </div>
     <div class="row"><div><label>Vitesse : <b id="st-rate-v"></b></label><input type="range" id="st-rate" min="0.7" max="1.3" step="0.02" value="${s.voiceRate || 1}"></div>
-      <div><label>Hauteur : <b id="st-pitch-v"></b></label><input type="range" id="st-pitch" min="0.7" max="1.4" step="0.02" value="${s.voicePitch || 1}"></div>
       <button class="auto" id="st-listen">▶ Écouter</button></div>
-    <p class="muted">Le simulateur utilise les voix de ton navigateur. Les plus naturelles sont les voix « Natural » de Microsoft Edge (Denise, Vivienne, Charline) et les voix Google de Chrome. La vraie Nelly, sur ton PC, parle avec Pocket TTS et l'effet « IA de vaisseau » : sa voix est bien plus naturelle que celle-ci.</p>
     <h3>Données</h3>
     <div class="row"><button class="auto" id="st-export">💾 Exporter la maison</button><div><input type="file" id="st-import" accept="application/json"></div><button class="danger auto" id="st-reset">↺ Maison de démonstration</button></div>
     <div class="row" style="margin-top:16px"><div></div><button class="auto" id="st-cancel">Fermer</button><button class="primary auto" id="st-save">Enregistrer</button></div>`;
@@ -536,41 +564,91 @@ export function openSettings() {
   };
   fillVoices();
   if (window.speechSynthesis) speechSynthesis.onvoiceschanged = fillVoices;
-  const showSliders = () => { $('#st-rate-v').textContent = '×' + Number($('#st-rate').value).toFixed(2); $('#st-pitch-v').textContent = '×' + Number($('#st-pitch').value).toFixed(2); };
+  const showSliders = () => {
+    $('#st-rate-v').textContent = '×' + Number($('#st-rate').value).toFixed(2);
+    $('#st-pitch-v').textContent = '×' + Number($('#st-pitch').value).toFixed(2);
+    $('#st-amount-v').textContent = Math.round(Number($('#st-amount').value) * 100) + ' %';
+  };
   showSliders();
-  $('#st-rate').oninput = showSliders;
-  $('#st-pitch').oninput = showSliders;
-  $('#st-listen').onclick = () => {
+  ['#st-rate', '#st-pitch', '#st-amount'].forEach((id) => { $(id).oninput = showSliders; });
+  const showRules = () => {
+    box.querySelectorAll('[data-p]').forEach((el) => { el.style.display = el.dataset.p === $('#st-provider').value ? '' : 'none'; });
+    box.querySelectorAll('[data-v]').forEach((el) => { el.style.display = el.dataset.v === $('#st-vengine').value ? '' : 'none'; });
+  };
+  showRules();
+  $('#st-provider').onchange = showRules;
+  $('#st-vengine').onchange = showRules;
+  box.querySelectorAll('[data-ai-preset]').forEach((b) => {
+    b.onclick = () => {
+      const p = AI_PRESETS[b.dataset.aiPreset];
+      $('#st-base').value = p.baseUrl;
+      $('#st-llmmodel').value = p.model;
+      $('#st-ai-info').innerHTML = `Crée ta clé gratuite ici : <a href="${esc(p.keyUrl)}" target="_blank" rel="noopener">${esc(p.keyUrl)}</a>, puis colle-la ci-dessous.`;
+    };
+  });
+  // Valeurs du formulaire (sans enregistrer), pour « Écouter » et « Charger ».
+  const formVoice = () => ({
+    voiceEngine: $('#st-vengine').value, elKey: $('#st-elkey').value.trim(), elVoice: $('#st-elvoice').value,
+    elModel: $('#st-elmodel').value, voiceEffect: $('#st-effect').value, voiceEffectAmount: Number($('#st-amount').value),
+    voiceName: $('#st-voice').value, voiceRate: Number($('#st-rate').value), voicePitch: Number($('#st-pitch').value),
+  });
+  const withForm = async (values, fn) => {
+    const keep = Object.fromEntries(Object.keys(values).map((k) => [k, s[k]]));
+    Object.assign(s, values);
+    try { return await fn(); } finally { Object.assign(s, keep); }
+  };
+  $('#st-elload').onclick = async () => {
+    const v = formVoice();
+    if (!v.elKey) { E.toast("Colle d'abord ta clé API ElevenLabs"); return; }
+    try {
+      const [voices, cr] = await withForm(v, () => Promise.all([elVoices(), elCredits()]));
+      $('#st-elvoice').innerHTML = voices.map((x) => `<option value="${esc(x.id)}" ${x.id === v.elVoice ? 'selected' : ''}>${esc(x.name)}${x.category ? ' · ' + esc(x.category) : ''}</option>`).join('') || '<option value="">Aucune voix : crée-en une avec Voice Design</option>';
+      $('#st-elinfo').textContent = `${voices.length} voix trouvées.` + (cr && cr.limit ? ` Crédits utilisés ce mois-ci : ${cr.used.toLocaleString('fr-BE')} / ${cr.limit.toLocaleString('fr-BE')}.` : '');
+    } catch (e) { E.toast(e.message); }
+  };
+  $('#st-listen').onclick = async () => {
+    const v = formVoice();
+    const phrase = `Bonsoir. Il est dix-neuf heures trente et la maison est calme. Je m'appelle ${$('#st-name').value || 'Nelly'}, et je suis là si tu as besoin de moi.`;
+    if (v.voiceEngine === 'elevenlabs') {
+      if (!v.elKey || !v.elVoice) { E.toast('Il faut ta clé ElevenLabs et une voix (bouton « Mes voix »)'); return; }
+      $('#st-listen').textContent = '… prépare';
+      try { await withForm(v, () => { stopCloud(); const p = speakCloud(phrase, 1); $('#st-listen').textContent = '▶ Écouter'; return p; }); } catch (e) { E.toast(e.message); }
+      $('#st-listen').textContent = '▶ Écouter';
+      return;
+    }
     if (!window.speechSynthesis) { E.toast('Ce navigateur ne sait pas parler'); return; }
-    const keep = { voiceName: s.voiceName, voiceRate: s.voiceRate, voicePitch: s.voicePitch };
-    s.voiceName = $('#st-voice').value; s.voiceRate = Number($('#st-rate').value); s.voicePitch = Number($('#st-pitch').value);
-    speechSynthesis.cancel();
-    speechSynthesis.speak(E.utterance(`Bonsoir. Il est dix-neuf heures trente et la maison est calme. Je m'appelle ${$('#st-name').value || 'Nelly'}, et je suis là si tu as besoin de moi.`, 1));
-    Object.assign(s, keep);
+    await withForm(v, () => { speechSynthesis.cancel(); speechSynthesis.speak(E.utterance(phrase, 1)); });
   };
   $('#st-real').onclick = () => { s.timeOffsetMs = 0; $('#st-time').value = new Date().toTimeString().slice(0, 5); };
   $('#st-models').onclick = async () => {
-    s.apiKey = $('#st-key').value.trim();
     try {
-      const ids = await listModels();
+      const ids = await withForm({
+        provider: $('#st-provider').value, apiKey: $('#st-key').value.trim(),
+        llmBaseUrl: $('#st-base').value.trim(), llmKey: $('#st-llmkey').value.trim(),
+      }, () => listModels());
       $('#st-model-list').innerHTML = ids.map((id) => `<option value="${esc(id)}">`).join('');
       E.toast(`${ids.length} modèles disponibles : clique dans le champ « Modèle ».`);
     } catch (e) { E.toast('Erreur : ' + e.message); }
   };
   $('#st-export').onclick = () => {
-    const blob = new Blob([JSON.stringify({ ...store.s, settings: { ...store.s.settings, apiKey: '' } }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ ...store.s, settings: { ...store.s.settings, apiKey: '', llmKey: '', elKey: '' } }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'nelly-maison.json'; a.click();
   };
   $('#st-import').onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
     const r = new FileReader();
-    r.onload = () => { try { const data = JSON.parse(r.result); Object.assign(store.s, data, { settings: { ...store.s.settings, ...data.settings, apiKey: store.s.settings.apiKey } }); store.changed('all'); close(); E.toast('Maison importée'); } catch (err) { E.toast('Fichier invalide'); } };
+    r.onload = () => { try { const data = JSON.parse(r.result); Object.assign(store.s, data, { settings: { ...store.s.settings, ...data.settings, apiKey: store.s.settings.apiKey, llmKey: store.s.settings.llmKey, elKey: store.s.settings.elKey } }); store.changed('all'); close(); E.toast('Maison importée'); } catch (err) { E.toast('Fichier invalide'); } };
     r.readAsText(f);
   };
-  $('#st-reset').onclick = () => { if (confirm('Remettre la maison de démonstration ? (ta maison actuelle sera effacée)')) { const key = s.apiKey; store.reset(); store.s.settings.apiKey = key; store.changed('all'); close(); } };
+  $('#st-reset').onclick = () => { if (confirm('Remettre la maison de démonstration ? (ta maison actuelle sera effacée)')) { const keys = { apiKey: s.apiKey, llmKey: s.llmKey, elKey: s.elKey, elVoice: s.elVoice, provider: s.provider, voiceEngine: s.voiceEngine }; store.reset(); Object.assign(store.s.settings, keys); store.changed('all'); close(); } };
   $('#st-save').onclick = () => {
+    s.provider = $('#st-provider').value;
     s.apiKey = $('#st-key').value.trim();
     s.model = $('#st-model').value.trim() || s.model;
+    s.llmBaseUrl = $('#st-base').value.trim() || s.llmBaseUrl;
+    s.llmKey = $('#st-llmkey').value.trim();
+    s.llmModel = $('#st-llmmodel').value.trim() || s.llmModel;
+    Object.assign(s, formVoice());
     s.webSearch = $('#st-web').checked;
     s.assistantName = $('#st-name').value.trim() || 'Nelly';
     s.homeName = $('#st-home').value.trim() || 'la maison';
@@ -581,9 +659,6 @@ export function openSettings() {
     s.hubSelection = $('#st-sel').value;
     s.greetStrangers = $('#st-greet').checked;
     s.tts = $('#st-tts').checked;
-    s.voiceName = $('#st-voice').value;
-    s.voiceRate = Number($('#st-rate').value) || 1;
-    s.voicePitch = Number($('#st-pitch').value) || 1;
     store.changed('all');
     close();
   };

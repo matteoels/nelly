@@ -25,10 +25,10 @@ core/nelly/
   forms.py           formulaires sur l'écran des hubs, photos envoyées
   presence.py        qui est à la maison et où
   speech.py          faire parler un hub (volume selon le contexte)
-  brain/             Claude : prompt, conversations par utilisateur, outils
+  brain/             Claude ou IA compatible OpenAI (openai_compat.py) : prompt, conversations, outils
   modules/           registre + modules intégrés + modules personnalisés
   automations/       moteur d'automatisations, conditions, séquences
-  voice/             VAD, mot d'activation, Whisper, synthèse (Pocket TTS / Piper), effets, empreinte vocale, arbitrage
+  voice/             VAD, mot d'activation, Whisper, synthèse (ElevenLabs / Pocket TTS / Piper), effets, empreinte vocale, arbitrage
   integrations/      Reolink (captures), Home Assistant, ntfy
   api/               routes admin, publiques, internes
   web/hub/           application de la tablette
@@ -51,10 +51,10 @@ deploy/              docker-compose, Caddyfile, install.sh, commande nelly
 5. La phrase complète est transcrite avec le modèle principal.
 6. `identity.py` détermine qui parle ; `assistant.py` construit le contexte (pièce, heure,
    chuchotement, personnes présentes) et appelle le cerveau.
-7. `brain/brain.py` ouvre (ou reprend) la conversation de cette personne et appelle Claude avec
+7. `brain/brain.py` ouvre (ou reprend) la conversation de cette personne et appelle l'IA (Claude, ou Gemini/Groq/Ollama via `openai_compat.py`) avec
    les modules comme outils, en boucle jusqu'à la réponse finale.
 8. La réponse est préparée pour l'oral (`voice/text.py`), découpée en phrases, synthétisée
-   (Pocket TTS, ou Piper en secours), colorée par l'effet choisi (`voice/effects.py`) et envoyée
+   (ElevenLabs ou Pocket TTS, avec repli local automatique), colorée par l'effet choisi (`voice/effects.py`) et envoyée
    au hub avec un volume adapté. Chaque morceau est un message `speak` ; le hub les joue à la
    file, et seul le dernier porte `follow_up`. Le protocole n'a pas changé : un ancien hub
    les joue aussi à la suite.

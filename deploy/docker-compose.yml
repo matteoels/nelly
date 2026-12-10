@@ -16,6 +16,9 @@ services:
       - caddy_data:/caddy:ro
     ports:
       - "8000:8000"
+    extra_hosts:
+      # Permet de joindre Ollama (ou un autre service) qui tourne directement sur le PC.
+      - "host.docker.internal:host-gateway"
     logging: &logging
       driver: json-file
       options:

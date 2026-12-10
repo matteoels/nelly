@@ -7,7 +7,9 @@ Durée : environ 30 minutes (plus le téléchargement des modèles vocaux, ~1 Go
 - Le **PC fixe sous Ubuntu** (22.04 ou plus récent), branché au réseau, idéalement en câble.
   4 cœurs et 8 Go de RAM minimum conseillés (la transcription vocale tourne dessus).
 - Une **tablette** Android (recommandé) ou un iPad, sur le même Wi-Fi.
-- Une **clé API Claude** : <https://console.anthropic.com> → API Keys.
+- Une **clé pour le cerveau de Nelly** :
+  - soit une clé API Claude, la meilleure (<https://platform.claude.com/settings/keys>, quelques dollars de crédit) ;
+  - soit, pour tester gratuitement, une clé Google Gemini (<https://aistudio.google.com/apikey>) : voir [IA.md](IA.md).
 - Tes **caméras Reolink** (facultatif) et leur mot de passe.
 - Un **téléphone** avec l'application **ntfy** pour les notifications (gratuite, Android et iOS).
 
@@ -70,7 +72,8 @@ Depuis n'importe quel ordinateur ou téléphone du réseau : `http://<IP-du-PC>:
 (ou `https://<IP-du-PC>/admin/` une fois le certificat installé).
 
 1. **Accueil** : vérifie que « Transcription » et « Synthèse » passent à **prêt** (quelques minutes).
-2. **Réglages** → Claude : clique **Charger la liste des modèles disponibles**, puis choisis le
+2. **Réglages → Cerveau (IA)** : avec Claude, clique **Charger la liste des modèles disponibles**,
+   puis choisis le
    modèle principal et le modèle rapide (si ceux par défaut ne conviennent pas). Enregistre.
 3. **Habitants** → ajoute-toi avec le rôle **Hôte (administrateur)**, puis les autres membres.
 4. **Réglages → Voix de Nelly** → clique **▶ Écouter** et règle l'effet et la vitesse à ton goût
@@ -151,7 +154,8 @@ configuration dans `/opt/nelly/.env`.
 | La tablette affiche « Micro indisponible » | La page n'est pas en HTTPS ou le certificat n'est pas installé → [TABLETTE.md](TABLETTE.md) |
 | « Touchez l'écran pour réveiller Nelly » | Le navigateur bloque le son : touche l'écran, ou installe le hub en appli / Fully Kiosk |
 | Nelly n'entend pas « Nelly » | Panneau → Réglages → baisse la tolérance du mot d'activation à 0.65, ou rapproche-toi |
-| Nelly répond « clé API refusée » | Réglages → Clé API Claude |
+| Nelly répond « clé API refusée » | Réglages → Cerveau (IA) → clé du fournisseur choisi |
+| « Limite gratuite de l'IA atteinte » | Offre gratuite (Gemini, Groq…) : attends un peu, ou passe à Claude → [IA.md](IA.md) |
 | La voix est en « erreur » | `nelly logs core` : souvent un téléchargement des modèles bloqué (Internet ?) → [VOIX.md](VOIX.md) |
 | `docker compose pull` → unauthorized | Rends les images publiques (étape 2) |
 | Mot de passe admin oublié | `nelly password` |

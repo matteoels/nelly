@@ -15,8 +15,8 @@ from ..app import App
 from ..brain import BrainError, Request as BrainRequest
 from ..modules.custom import delete_custom_module, install_proposal
 from ..security import hash_password, verify_password
-from ..settings import DEFAULTS
-from ..voice.engines import TTS_ENGINES
+from ..settings import DEFAULTS, SECRET_KEYS
+from ..voice.engines import ELEVENLABS_MODELS, TTS_ENGINES
 from .deps import require_admin
 
 router = APIRouter(prefix="/api/admin")
@@ -34,7 +34,8 @@ async def status(app: App = Depends(require_admin)):
         "version": app.config.version,
         "uptime": round(time.time() - app.started_at),
         "host": app.config.public_host,
-        "api_key_set": bool(app.settings.get("anthropic_api_key")),
+        "api_key_set": app.brain.ready(),
+        "ai_provider": app.brain.provider,
         "voice": app.voice.status if app.voice else None,
         "hubs": app.hubs.list(),
         "presence": app.presence.snapshot(),
@@ -57,7 +58,10 @@ async def get_settings(app: App = Depends(require_admin)):
 async def put_settings(values: dict[str, Any], app: App = Depends(require_admin)):
     clean = {k: v for k, v in values.items() if k in DEFAULTS}
     # On ne recharge que ce qui a vraiment changé (le formulaire renvoie tous les champs).
-    changed = {k for k, v in clean.items() if app.settings.get(k) != v}
+    changed = {
+        k for k, v in clean.items()
+        if app.settings.get(k) != v and not (k in SECRET_KEYS and v in (None, "********"))
+    }
     app.settings.update(clean)
     write_updater_settings(app)
     if {"ha_url", "ha_token"} & changed:
@@ -72,7 +76,10 @@ async def put_settings(values: dict[str, Any], app: App = Depends(require_admin)
     return _ok(reloaded_voice=restart + tts_reload)
 
 
-TTS_RELOAD_KEYS = {"tts_engine", "tts_pocket_voice", "tts_quality", "tts_voice"}
+TTS_RELOAD_KEYS = {
+    "tts_engine", "tts_pocket_voice", "tts_quality", "tts_voice",
+    "elevenlabs_api_key", "elevenlabs_voice_id", "elevenlabs_model",
+}
 
 
 class VoicePreview(BaseModel):
@@ -88,6 +95,7 @@ async def voice_options(app: App = Depends(require_admin)):
 
     return {
         "engines": [{"id": k, "name": v} for k, v in TTS_ENGINES.items()],
+        "elevenlabs_models": [{"id": k, "name": v} for k, v in ELEVENLABS_MODELS.items()],
         "effects": [{"id": k, "name": v} for k, v in EFFECT_NAMES.items()],
         "status": app.voice.status if app.voice else None,
     }
@@ -113,6 +121,51 @@ async def voice_preview(body: VoicePreview, app: App = Depends(require_admin)):
         "seconds": round(time.time() - started, 2),
         "voice": app.voice.status.get("tts_voice"),
     }
+
+
+@router.get("/voice/elevenlabs")
+async def elevenlabs_info(app: App = Depends(require_admin)):
+    """Voix du compte ElevenLabs et crédits restants (avec la clé enregistrée)."""
+    from ..voice.engines import ElevenLabsError, elevenlabs_request
+
+    key = app.settings.get("elevenlabs_api_key")
+    if not key:
+        raise HTTPException(400, "Enregistre d'abord ta clé API ElevenLabs.")
+
+    def fetch():
+        out: dict[str, Any] = {"voices": [], "subscription": None}
+        try:
+            data = elevenlabs_request("GET", "/v2/voices", key, params={"page_size": 100}).json()
+        except ElevenLabsError as exc:
+            if exc.status != 404:
+                raise
+            data = elevenlabs_request("GET", "/v1/voices", key).json()
+        for v in data.get("voices", []):
+            out["voices"].append({
+                "id": v.get("voice_id"), "name": v.get("name"), "category": v.get("category"),
+                "labels": v.get("labels") or {},
+            })
+        try:
+            sub = elevenlabs_request("GET", "/v1/user/subscription", key).json()
+            out["subscription"] = {
+                "used": sub.get("character_count"), "limit": sub.get("character_limit"),
+                "reset": sub.get("next_character_count_reset_unix"), "tier": sub.get("tier"),
+            }
+        except ElevenLabsError:
+            pass
+        return out
+
+    try:
+        return await asyncio.to_thread(fetch)
+    except ElevenLabsError as exc:
+        raise HTTPException(400, f"ElevenLabs : {exc.message} ({exc.status})")
+
+
+@router.get("/ai/presets")
+async def ai_presets(app: App = Depends(require_admin)):
+    from ..brain.openai_compat import PRESETS
+
+    return {"presets": [{"id": k, **v} for k, v in PRESETS.items()], "provider": app.brain.provider}
 
 
 DEFAULT_PREVIEW = (

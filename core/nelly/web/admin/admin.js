@@ -138,7 +138,7 @@
     const pending = st.hubs.filter((h) => h.status === 'pending' && h.online);
     const v = st.voice || {};
     const warnings = [];
-    if (!st.api_key_set) warnings.push('Aucune clé API Claude : <a href="#settings">ajoute-la dans les Réglages</a>.');
+    if (!st.api_key_set) warnings.push(st.ai_provider === 'openai' ? 'Il manque la clé ou l\'adresse de l\'IA : <a href="#settings">complète les Réglages</a>.' : 'Aucune clé API Claude : <a href="#settings">ajoute-la dans les Réglages</a> (ou choisis une IA gratuite).');
     if (pending.length) warnings.push(`${pending.length} hub(s) attendent d'être validés : <a href="#hubs">Hubs</a>.`);
     if (st.pending_modules) warnings.push(`Nelly propose ${st.pending_modules} nouveau(x) module(s) : <a href="#modules">Modules</a>.`);
     if (!st.presence.length) warnings.push('Aucun habitant : <a href="#users">crée ton profil</a> pour que Nelly te reconnaisse.');
@@ -603,18 +603,25 @@
       ['assistant_name', 'Nom de l\'assistante'], ['home_name', 'Nom de la maison (ex : la maison des Dupont)'],
       ['personality', 'Personnalité', 'textarea'],
     ]],
-    ['Claude (IA)', [
-      ['anthropic_api_key', 'Clé API Claude (console.anthropic.com)', 'password'],
-      ['model_main', 'Modèle principal', 'model'], ['model_fast', 'Modèle rapide (automatisations)', 'model'],
+    ['Cerveau (IA)', [
+      ['llm_provider', 'Fournisseur d\'IA', 'select', [['anthropic', 'Claude (Anthropic) : le meilleur, payant'], ['openai', 'Gratuit ou autre : Gemini, Groq, OpenRouter, Ollama (compatible OpenAI)']]],
+      ['anthropic_api_key', 'Clé API Claude (platform.claude.com)', 'password', null, 'llm_provider=anthropic'],
+      ['model_main', 'Modèle principal', 'model', null, 'llm_provider=anthropic'], ['model_fast', 'Modèle rapide (automatisations)', 'model', null, 'llm_provider=anthropic'],
+      ['llm_base_url', 'Adresse de l\'API (compatible OpenAI)', 'text', null, 'llm_provider=openai'],
+      ['llm_api_key', 'Clé API du fournisseur (vide pour Ollama)', 'password', null, 'llm_provider=openai'],
+      ['llm_model_main', 'Modèle principal', 'model', null, 'llm_provider=openai'], ['llm_model_fast', 'Modèle rapide (vide = le même)', 'model', null, 'llm_provider=openai'],
       ['max_tokens', 'Longueur maximale des réponses (tokens)', 'number'],
-      ['web_search', 'Autoriser la recherche web (météo, actualités…)', 'bool'],
+      ['web_search', 'Autoriser la recherche web (météo, actualités…)', 'bool', null, 'llm_provider=anthropic'],
       ['conversation_timeout_minutes', 'Nouvelle conversation après (minutes sans parler)', 'number'],
       ['history_messages', 'Messages gardés en mémoire dans une conversation', 'number'],
     ]],
     ['Voix de Nelly', [
-      ['tts_engine', 'Moteur de voix', 'select', [['pocket', 'Pocket TTS de Kyutai (naturelle, recommandée)'], ['piper', 'Piper (léger, plus mécanique)']]],
-      ['tts_pocket_voice', 'Voix Pocket TTS (estelle = voix féminine française)'],
-      ['tts_quality', 'Qualité Pocket TTS', 'select', [['normale', 'Normale (rapide)'], ['haute', 'Haute (plus naturelle, environ 3 fois plus lente)']]],
+      ['tts_engine', 'Moteur de voix', 'select', [['elevenlabs', 'ElevenLabs : voix studio (sur Internet, 10 min gratuites par mois)'], ['pocket', 'Pocket TTS de Kyutai : naturelle, sur le PC, gratuite'], ['piper', 'Piper : léger, plus mécanique']]],
+      ['elevenlabs_api_key', 'Clé API ElevenLabs (elevenlabs.io → Developers → API Keys)', 'password', null, 'tts_engine=elevenlabs'],
+      ['elevenlabs_voice_id', 'Identifiant de la voix (bouton « Mes voix » pour choisir)', 'voice', null, 'tts_engine=elevenlabs'],
+      ['elevenlabs_model', 'Modèle ElevenLabs', 'select', [['eleven_multilingual_v2', 'Multilingual v2 : stable, très naturelle'], ['eleven_v4', 'v4 : la plus expressive, un peu plus lente'], ['eleven_flash_v2_5', 'Flash v2.5 : très rapide, moitié moins de crédits']], 'tts_engine=elevenlabs'],
+      ['tts_pocket_voice', 'Voix Pocket TTS (estelle = voix féminine française ; sert aussi de secours à ElevenLabs)', 'text', null, 'tts_engine!=piper'],
+      ['tts_quality', 'Qualité Pocket TTS', 'select', [['normale', 'Normale (rapide)'], ['haute', 'Haute (plus naturelle, environ 3 fois plus lente)']], 'tts_engine!=piper'],
       ['tts_effect', 'Effet sur la voix', 'select', [['aucun', 'Aucun (voix brute)'], ['piece', 'Pièce (un peu d\'espace)'], ['vaisseau', 'IA de vaisseau'], ['hologramme', 'Hologramme']]],
       ['tts_effect_amount', 'Dosage de l\'effet', 'range'],
       ['tts_speed', 'Vitesse de parole (1 = normale, 0.92 = plus posée)', 'number'],
@@ -648,6 +655,30 @@
       ['update_channel', 'Canal (stable ou beta)'], ['auto_update', 'Installer automatiquement', 'bool'], ['update_window', 'Fenêtre d\'installation (HH:MM-HH:MM)'],
     ]],
   ];
+
+  const PRESET_VALUES = {
+    gemini: { base_url: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: 'gemini-3.8-flash', key_url: 'https://aistudio.google.com/apikey' },
+    groq: { base_url: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', key_url: 'https://console.groq.com/keys' },
+    openrouter: { base_url: 'https://openrouter.ai/api/v1', model: 'openrouter/free', key_url: 'https://openrouter.ai/settings/keys' },
+    ollama: { base_url: 'http://host.docker.internal:11434/v1', model: 'qwen3:8b', key_url: '' },
+  };
+  const AI_PRESETS = `<div data-show="llm_provider=openai"><label>Remplir automatiquement</label>
+      <div class="actions" style="margin-top:4px"><button class="small" type="button" data-preset="gemini">Google Gemini (gratuit)</button><button class="small" type="button" data-preset="groq">Groq (gratuit)</button><button class="small" type="button" data-preset="openrouter">OpenRouter (gratuit)</button><button class="small" type="button" data-preset="ollama">Ollama (sur le PC)</button></div>
+      <p class="muted" id="ai-preset-info">Les offres gratuites ont des limites par minute et par jour, et le fournisseur peut utiliser ce que Nelly lui envoie pour améliorer ses produits. Parfait pour tester ; pour la vraie maison (caméras, habitants), Claude ou Ollama sont plus discrets.</p></div>
+    <div class="actions"><button class="small" id="load-models" type="button">Charger la liste des modèles disponibles</button><span class="muted">(après avoir enregistré la clé)</span></div>`;
+
+  function applyShowRules() {
+    $$('[data-show]').forEach((el) => {
+      const ok = el.dataset.show.split('&').every((rule) => {
+        const m = rule.match(/^(\w+)(!?=)(.+)$/);
+        if (!m) return true;
+        const input = $(`[data-k="${m[1]}"]`);
+        const val = input ? input.value : '';
+        return m[2] === '=' ? val === m[3] : val !== m[3];
+      });
+      el.style.display = ok ? '' : 'none';
+    });
+  }
 
   const VOICE_PREVIEW = `<div class="voice-preview">
       <label>Phrase de test (vide = phrase d'exemple)</label>
@@ -686,8 +717,13 @@
 
   PAGES.settings = async () => {
     const s = await GET('/api/admin/settings');
-    const field = ([key, label, type, options]) => {
+    const field = ([key, label, type, options, show]) => {
+      const html = fieldHtml([key, label, type, options]);
+      return show ? `<div data-show="${esc(show)}">${html}</div>` : html;
+    };
+    const fieldHtml = ([key, label, type, options]) => {
       const v = s[key];
+      if (type === 'voice') return `<label>${esc(label)}</label><div class="row"><div><input data-k="${key}" value="${esc(v)}" list="el-voices" placeholder="ex : 21m00Tcm4TlvDq8ikWAM"></div><div class="auto"><button class="small" id="el-load" type="button">Mes voix</button></div></div><datalist id="el-voices"></datalist><p class="muted" id="el-info">Crée ta voix sur elevenlabs.io → Voices → Voice Design, ajoute-la à tes voix, puis choisis-la ici.</p>`;
       if (type === 'select') return `<label>${esc(label)}</label><select data-k="${key}">${options.map(([id, name]) => `<option value="${esc(id)}" ${String(v) === id ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`;
       if (type === 'range') return `<label>${esc(label)} : <b id="rv-${key}">${Math.round((v || 0) * 100)} %</b></label><input type="range" min="0" max="1" step="0.05" data-k="${key}" data-t="number" value="${esc(v)}">`;
       if (type === 'textarea') return `<label>${esc(label)}</label><textarea data-k="${key}" style="min-height:80px;font-family:inherit">${esc(v)}</textarea>`;
@@ -699,7 +735,7 @@
     };
     page().innerHTML = `<h1>Réglages</h1><datalist id="models"></datalist>
       ${SETTINGS.map(([title, fields]) => `<div class="card"><h2>${esc(title)}</h2>${fields.map(field).join('')}
-        ${title === 'Claude (IA)' ? '<div class="actions"><button class="small" id="load-models">Charger la liste des modèles disponibles</button></div>' : ''}
+        ${title === 'Cerveau (IA)' ? AI_PRESETS : ''}
         ${title === 'Voix de Nelly' ? VOICE_PREVIEW : ''}</div>`).join('')}
       <div class="actions" style="position:sticky;bottom:10px"><button class="primary" id="save-settings">Enregistrer les réglages</button></div>
       <div class="card" style="margin-top:16px"><h2>Mot de passe administrateur</h2>
@@ -719,6 +755,25 @@
       run(() => PUT('/api/admin/settings', out), 'Réglages enregistrés');
     });
     voicePreview();
+    applyShowRules();
+    $$('select[data-k]').forEach((el) => el.addEventListener('change', applyShowRules));
+    $$('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+      const p = PRESET_VALUES[b.dataset.preset];
+      $('[data-k="llm_provider"]').value = 'openai';
+      $('[data-k="llm_base_url"]').value = p.base_url;
+      $('[data-k="llm_model_main"]').value = p.model;
+      $('[data-k="llm_model_fast"]').value = '';
+      applyShowRules();
+      $('#ai-preset-info').innerHTML = p.key_url ? `Crée ta clé gratuite ici : <a href="${esc(p.key_url)}" target="_blank" rel="noopener">${esc(p.key_url)}</a>, colle-la dans « Clé API du fournisseur », puis enregistre.` : 'Installe Ollama sur le PC, lance <code>ollama pull ' + esc(p.model) + '</code>, puis enregistre.';
+    }));
+    const elLoad = $('#el-load');
+    if (elLoad) elLoad.addEventListener('click', async () => {
+      const r = await run(() => GET('/api/admin/voice/elevenlabs'));
+      if (!r) return;
+      $('#el-voices').innerHTML = r.voices.map((v) => `<option value="${esc(v.id)}">${esc(v.name)}${v.category ? ' · ' + esc(v.category) : ''}</option>`).join('');
+      const sub = r.subscription;
+      $('#el-info').textContent = `${r.voices.length} voix disponibles : clique dans le champ pour choisir.` + (sub && sub.limit ? ` Crédits utilisés ce mois-ci : ${sub.used.toLocaleString('fr-BE')} / ${sub.limit.toLocaleString('fr-BE')}.` : '');
+    });
     $('#load-models').addEventListener('click', async () => {
       const r = await run(() => GET('/api/admin/models'));
       if (r) {

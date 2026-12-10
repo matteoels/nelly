@@ -255,7 +255,7 @@ def test_brain_speaks_interim_text(nelly):
     ]
     nelly.settings.set("anthropic_api_key", "sk-test")
     nelly.brain._client = SimpleNamespace(messages=FakeMessages(responses))
-    nelly.brain._client_key = "sk-test"
+    nelly.brain._client_key = ("anthropic", "sk-test")
     interim = []
 
     async def on_interim(text):

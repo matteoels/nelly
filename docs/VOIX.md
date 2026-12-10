@@ -1,7 +1,12 @@
 # La voix de Nelly
 
-Nelly parle avec une vraie voix de synthèse neuronale, calculée **sur ton PC** (rien ne part sur
-Internet), puis colorée par un effet « IA de vaisseau » réglable.
+Nelly a trois voix possibles. Dans les deux cas recommandés, l'effet « IA de vaisseau » s'applique
+par-dessus.
+
+- **ElevenLabs** : une voix de qualité studio, créée par l'IA rien que pour toi (Voice Design).
+  Elle est calculée sur Internet ; 10 minutes par mois sont gratuites.
+- **Pocket TTS** (Kyutai) : une voix naturelle calculée **sur ton PC**, gratuite et illimitée.
+- **Piper** : une voix légère, plus mécanique, utilisée en dernier secours.
 
 ## Ce qui se passe quand Nelly parle
 
@@ -20,6 +25,7 @@ Internet), puis colorée par un effet « IA de vaisseau » réglable.
 
 | Moteur | Qualité | Matériel | Remarques |
 | --- | --- | --- | --- |
+| **ElevenLabs** | Qualité studio, très expressive | Internet | 10 000 crédits gratuits par mois (environ 10 minutes) ; seul le texte à dire est envoyé |
 | **Pocket TTS** (Kyutai, labo français) | Naturelle, avec de vraies intonations | Processeur, environ 2 cœurs, pas de carte graphique | Choix par défaut ; le modèle (quelques centaines de Mo) est téléchargé une fois dans `/data/models` |
 | **Piper** | Correcte mais mécanique | Tourne partout | Sert de secours si Pocket TTS ne peut pas se charger |
 
@@ -27,13 +33,49 @@ Si Pocket TTS ne se charge pas (pas d'Internet au premier démarrage, image cons
 PyTorch…), Nelly bascule toute seule sur Piper. Le panneau l'indique alors dans **Accueil →
 Synthèse**.
 
+## Une voix d'IA « vraiment clean » avec ElevenLabs
+
+1. Crée un compte gratuit sur <https://elevenlabs.io>.
+2. **Voices → Voice Design** : décris la voix que tu veux, en anglais pour de meilleurs
+   résultats. Par exemple :
+
+   ```
+   Native French (France). Female, early 30s. Studio quality.
+   Persona: calm onboard AI assistant. Emotion: serene, warm, attentive.
+   Smooth, soft and precise voice, slightly breathy, measured pace, gentle and even intonation.
+   ```
+
+   Ne parle pas de « reverb » ni d'« écho » : ElevenLabs déconseille ces mots, qui dégradent la
+   voix, et l'effet est ajouté par Nelly. ElevenLabs te propose trois voix : garde celle que tu
+   préfères (**Save voice**). C'est une voix inventée qui n'appartient à personne.
+3. **Developers → API Keys** : crée une clé.
+4. Dans le panneau de Nelly, va dans **Réglages → Voix de Nelly** :
+   - Moteur : **ElevenLabs** ;
+   - colle la clé, puis **Enregistrer les réglages** ;
+   - clique sur **Mes voix**, choisis ta voix, puis **Enregistrer** à nouveau ;
+   - clique sur **▶ Écouter**.
+
+**Économiser les crédits :**
+
+- Les phrases courtes qui reviennent souvent (« D'accord », « Bienvenue Matteo ») sont gardées en
+  cache sur le PC, dans `/data/tts-cache`, et ne coûtent qu'une fois.
+- Le modèle **Flash v2.5** coûte moitié moins de crédits.
+- Le bouton **Mes voix** affiche aussi les crédits utilisés ce mois-ci.
+
+**Si les crédits sont épuisés ou qu'Internet tombe,** Nelly continue avec Pocket TTS, sur le PC,
+et réessaie ElevenLabs une heure plus tard (une minute plus tard en cas de simple coupure).
+
+Dans le **simulateur** (⚙️ Réglages → Voix → ElevenLabs), c'est la même chose, avec l'effet
+calculé par ton navigateur. Tu entends donc la vraie voix de Nelly directement sur ton téléphone.
+
 ## Régler la voix
 
 **Panneau admin → Réglages → Voix de Nelly**
 
 | Réglage | Effet |
 | --- | --- |
-| Moteur de voix | Pocket TTS (recommandé) ou Piper |
+| Moteur de voix | ElevenLabs, Pocket TTS ou Piper |
+| Clé, voix et modèle ElevenLabs | Voir plus haut ; Multilingual v2 est le plus stable, v4 le plus expressif |
 | Voix Pocket TTS | `estelle` (voix féminine française, par défaut) ; voir « Autres voix » plus bas |
 | Qualité | **Normale** (rapide), ou **Haute** : modèle plus gros, plus naturel, environ 3 fois plus lent |
 | Effet | Aucun, Pièce, **IA de vaisseau**, Hologramme |
@@ -71,10 +113,15 @@ Pour une voix d'IA de vaisseau calme et douce, un bon point de départ :
 
 ## Dans le simulateur
 
-Le simulateur web utilise les voix du navigateur. Dans **Réglages → Voix**, choisis la voix, la
-vitesse et la hauteur. Les plus naturelles sont les voix « Natural » de Microsoft Edge (Denise,
-Vivienne, Charline) et les voix Google de Chrome. Les effets et Pocket TTS n'existent que sur le
-vrai serveur.
+Le simulateur web propose deux voix :
+
+- **ElevenLabs**, avec l'effet, comme sur le serveur ;
+- **la voix du navigateur** : choisis-la, avec sa vitesse et sa hauteur, dans **Réglages → Voix**.
+  Les plus naturelles sont les voix « Natural » de Microsoft Edge (Denise, Vivienne, Charline) et
+  les voix Google de Chrome. Sur iPhone, ce sont les voix du système (Amélie, Thomas…), plus
+  robotiques.
+
+Pocket TTS n'existe que sur le vrai serveur.
 
 ## En cas de problème
 

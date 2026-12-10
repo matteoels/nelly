@@ -36,7 +36,7 @@ def test_brain_tool_loop(nelly):
     fake = SimpleNamespace(messages=FakeMessages(responses))
     nelly.settings.set("anthropic_api_key", "sk-test")
     nelly.brain._client = fake
-    nelly.brain._client_key = "sk-test"
+    nelly.brain._client_key = ("anthropic", "sk-test")
     user = nelly.users.create("Matteo", role="admin")
 
     reply = asyncio.run(nelly.brain.handle(Request(text="retiens que j'aime le jazz", user=user, source="text")))

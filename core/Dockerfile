@@ -26,11 +26,13 @@ RUN pip install -r /tmp/requirements.txt -r /tmp/requirements-voice.txt
 
 # PyTorch en version processeur uniquement, pour la reconnaissance de la personne qui parle
 # et pour la voix naturelle (Pocket TTS). Sans lui, Nelly garde la voix Piper.
+# Versions figées (SpeechBrain demande torch >= 2.7.1, torchaudio s'arrête à 2.11 et accepte torch >= 2.11).
 RUN if [ "$WITH_VOICE_ID" = "true" ]; then \
-      pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
-      && pip install -r /tmp/requirements-voiceid.txt -r /tmp/requirements-tts.txt \
+      printf 'torch==2.15.0\ntorchaudio==2.11.1\n' > /tmp/torch-constraints.txt \
+      && pip install -c /tmp/torch-constraints.txt torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
+      && pip install -c /tmp/torch-constraints.txt -r /tmp/requirements-voiceid.txt -r /tmp/requirements-tts.txt \
            --extra-index-url https://download.pytorch.org/whl/cpu \
-      && python -c "import torch, pocket_tts; print('torch', torch.__version__, '+ pocket-tts OK')" ; \
+      && python -c "import torch, torchaudio, speechbrain, pocket_tts; print('torch', torch.__version__, 'torchaudio', torchaudio.__version__, '+ speechbrain + pocket-tts OK')" ; \
     fi
 
 COPY libs /app/libs

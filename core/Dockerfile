@@ -21,13 +21,16 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY core/requirements.txt core/requirements-voice.txt core/requirements-voiceid.txt /tmp/
+COPY core/requirements.txt core/requirements-voice.txt core/requirements-voiceid.txt core/requirements-tts.txt /tmp/
 RUN pip install -r /tmp/requirements.txt -r /tmp/requirements-voice.txt
 
-# Reconnaissance vocale (optionnelle) : PyTorch en version processeur uniquement.
+# PyTorch en version processeur uniquement, pour la reconnaissance de la personne qui parle
+# et pour la voix naturelle (Pocket TTS). Sans lui, Nelly garde la voix Piper.
 RUN if [ "$WITH_VOICE_ID" = "true" ]; then \
       pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
-      && pip install -r /tmp/requirements-voiceid.txt ; \
+      && pip install -r /tmp/requirements-voiceid.txt -r /tmp/requirements-tts.txt \
+           --extra-index-url https://download.pytorch.org/whl/cpu \
+      && python -c "import torch, pocket_tts; print('torch', torch.__version__, '+ pocket-tts OK')" ; \
     fi
 
 COPY libs /app/libs

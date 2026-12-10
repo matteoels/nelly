@@ -1,12 +1,14 @@
 """Faire parler Nelly sur un ou plusieurs hubs, avec le bon volume."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
 from typing import TYPE_CHECKING, Any, Iterable
 
 from .automations.logic import is_night
+from .voice.text import split_sentences
 
 if TYPE_CHECKING:  # pragma: no cover
     from .app import App
@@ -17,6 +19,8 @@ log = logging.getLogger("nelly.speech")
 class Speech:
     def __init__(self, app: "App") -> None:
         self.app = app
+        self._generation: dict[str, int] = {}
+        self._locks: dict[str, asyncio.Lock] = {}
 
     def pick_volume(self, hub_id: str, env: dict[str, Any] | None = None) -> float:
         """Volume adapté au contexte : chuchotement, nuit, ou volume normal du hub."""
@@ -28,6 +32,13 @@ class Speech:
         if is_night(s):
             return min(base, float(s.get("volume_night")))
         return base
+
+    def cancel(self, hub_id: str) -> None:
+        """Le hub a été interrompu (« stop ») : on n'envoie plus la suite de ce qui était en cours."""
+        self._generation[hub_id] = self._generation.get(hub_id, 0) + 1
+
+    def _locks_for(self, hubs: list[str]) -> list[asyncio.Lock]:
+        return [self._locks.setdefault(h, asyncio.Lock()) for h in sorted(set(hubs))]
 
     async def say(
         self,
@@ -41,30 +52,50 @@ class Speech:
         text = (text or "").strip()
         if not hubs or not text:
             return 0
-        audio_b64, duration = None, max(1.5, len(text) / 14)
         voice = self.app.voice
-        if voice and voice.tts_ready:
-            try:
-                audio_b64, duration = await voice.synthesize_b64(text)
-            except Exception:
-                log.exception("Synthèse vocale impossible, le hub utilisera sa voix intégrée")
-        sent = 0
-        for hub_id in hubs:
-            vol = float(volume) if volume is not None else self.pick_volume(hub_id, env)
-            ok = await self.app.hubs.send(
-                hub_id,
-                {
-                    "type": "speak",
-                    "id": uuid.uuid4().hex[:8],
-                    "text": text,
-                    "audio": audio_b64,
-                    "volume": round(max(0.0, min(1.0, vol)), 2),
-                    "follow_up": follow_up,
-                },
-            )
-            if ok:
-                sent += 1
-                if voice:
-                    voice.mark_speaking(hub_id, duration, follow_up=follow_up)
+        use_tts = bool(voice and voice.tts_ready)
+        # Avec la vraie voix, on découpe en phrases : Nelly commence à parler dès la première,
+        # pendant que le serveur prépare la suite (le hub les joue à la file).
+        chunks = split_sentences(text) if use_tts else [text]
+        chunks = chunks or [text]
+        volumes = {h: float(volume) if volume is not None else self.pick_volume(h, env) for h in hubs}
+        sent: set[str] = set()
+        locks = self._locks_for(hubs)
+        for lock in locks:
+            await lock.acquire()
+        try:
+            gens = {h: self._generation.get(h, 0) for h in hubs}
+            for i, chunk in enumerate(chunks):
+                live = [h for h in hubs if self._generation.get(h, 0) == gens[h]]
+                if not live:
+                    break
+                last = i == len(chunks) - 1
+                audio_b64, duration = None, max(1.5, len(chunk) / 14)
+                if use_tts:
+                    try:
+                        audio_b64, duration = await voice.synthesize_b64(chunk)
+                    except Exception:
+                        log.exception("Synthèse vocale impossible, le hub utilisera sa voix intégrée")
+                for hub_id in live:
+                    if self._generation.get(hub_id, 0) != gens[hub_id]:
+                        continue
+                    ok = await self.app.hubs.send(
+                        hub_id,
+                        {
+                            "type": "speak",
+                            "id": uuid.uuid4().hex[:8],
+                            "text": chunk,
+                            "audio": audio_b64,
+                            "volume": round(max(0.0, min(1.0, volumes[hub_id])), 2),
+                            "follow_up": follow_up and last,
+                        },
+                    )
+                    if ok:
+                        sent.add(hub_id)
+                        if voice:
+                            voice.mark_speaking(hub_id, duration, follow_up=follow_up and last)
+        finally:
+            for lock in locks:
+                lock.release()
         await self.app.events.emit("speech.said", {"text": text[:200], "hubs": hubs, "at": time.time()})
-        return sent
+        return len(sent)

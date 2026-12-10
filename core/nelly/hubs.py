@@ -137,6 +137,8 @@ class HubManager:
 
     # ------------------------------------------------------------ messages
     async def send(self, hub_id: str, message: dict[str, Any]) -> bool:
+        if message.get("type") == "stop":
+            self.app.speech.cancel(hub_id)
         conn = self.conns.get(hub_id)
         if not conn or not conn.authenticated:
             return False
@@ -303,6 +305,7 @@ class HubManager:
         elif kind == "audio_blocked":
             conn.audio_blocked = bool(msg.get("blocked"))
         elif kind == "stop":
+            self.app.speech.cancel(conn.id)
             if voice:
                 voice.cancel_listening(conn.id)
             self.app.forms.cancel_all(conn.id)

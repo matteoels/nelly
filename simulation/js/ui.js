@@ -514,12 +514,40 @@ export function openSettings() {
     <select id="st-sel"><option value="loudest" ${s.hubSelection === 'loudest' ? 'selected' : ''}>Celui qui a entendu le plus fort</option><option value="gaze" ${s.hubSelection === 'gaze' ? 'selected' : ''}>Celui que la personne regarde (sinon le plus fort)</option></select>
     <label class="inline"><input type="checkbox" id="st-greet" ${s.greetStrangers ? 'checked' : ''}> Saluer les personnes inconnues vues par une caméra</label>
     <label class="inline"><input type="checkbox" id="st-tts" ${s.tts ? 'checked' : ''}> Faire parler Nelly à voix haute (voix du navigateur)</label>
+    <h3>Voix</h3>
+    <label>Voix de Nelly dans le simulateur</label>
+    <select id="st-voice"></select>
+    <div class="row"><div><label>Vitesse : <b id="st-rate-v"></b></label><input type="range" id="st-rate" min="0.7" max="1.3" step="0.02" value="${s.voiceRate || 1}"></div>
+      <div><label>Hauteur : <b id="st-pitch-v"></b></label><input type="range" id="st-pitch" min="0.7" max="1.4" step="0.02" value="${s.voicePitch || 1}"></div>
+      <button class="auto" id="st-listen">▶ Écouter</button></div>
+    <p class="muted">Le simulateur utilise les voix de ton navigateur. Les plus naturelles sont les voix « Natural » de Microsoft Edge (Denise, Vivienne, Charline) et les voix Google de Chrome. La vraie Nelly, sur ton PC, parle avec Pocket TTS et l'effet « IA de vaisseau » : sa voix est bien plus naturelle que celle-ci.</p>
     <h3>Données</h3>
     <div class="row"><button class="auto" id="st-export">💾 Exporter la maison</button><div><input type="file" id="st-import" accept="application/json"></div><button class="danger auto" id="st-reset">↺ Maison de démonstration</button></div>
     <div class="row" style="margin-top:16px"><div></div><button class="auto" id="st-cancel">Fermer</button><button class="primary auto" id="st-save">Enregistrer</button></div>`;
   $('#modal').classList.remove('hidden');
   const close = () => $('#modal').classList.add('hidden');
   $('#st-cancel').onclick = close;
+  const fillVoices = () => {
+    const voices = E.frenchVoices();
+    const best = E.pickVoice();
+    $('#st-voice').innerHTML = `<option value="">Automatique : la plus naturelle${best && !s.voiceName ? ` (${esc(best.name)})` : ''}</option>`
+      + voices.map((v) => `<option value="${esc(v.name)}" ${v.name === s.voiceName ? 'selected' : ''}>${esc(v.name)} · ${esc(v.lang)}</option>`).join('')
+      + (voices.length ? '' : '<option disabled>Aucune voix française trouvée dans ce navigateur</option>');
+  };
+  fillVoices();
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = fillVoices;
+  const showSliders = () => { $('#st-rate-v').textContent = '×' + Number($('#st-rate').value).toFixed(2); $('#st-pitch-v').textContent = '×' + Number($('#st-pitch').value).toFixed(2); };
+  showSliders();
+  $('#st-rate').oninput = showSliders;
+  $('#st-pitch').oninput = showSliders;
+  $('#st-listen').onclick = () => {
+    if (!window.speechSynthesis) { E.toast('Ce navigateur ne sait pas parler'); return; }
+    const keep = { voiceName: s.voiceName, voiceRate: s.voiceRate, voicePitch: s.voicePitch };
+    s.voiceName = $('#st-voice').value; s.voiceRate = Number($('#st-rate').value); s.voicePitch = Number($('#st-pitch').value);
+    speechSynthesis.cancel();
+    speechSynthesis.speak(E.utterance(`Bonsoir. Il est dix-neuf heures trente et la maison est calme. Je m'appelle ${$('#st-name').value || 'Nelly'}, et je suis là si tu as besoin de moi.`, 1));
+    Object.assign(s, keep);
+  };
   $('#st-real').onclick = () => { s.timeOffsetMs = 0; $('#st-time').value = new Date().toTimeString().slice(0, 5); };
   $('#st-models').onclick = async () => {
     s.apiKey = $('#st-key').value.trim();
@@ -553,6 +581,9 @@ export function openSettings() {
     s.hubSelection = $('#st-sel').value;
     s.greetStrangers = $('#st-greet').checked;
     s.tts = $('#st-tts').checked;
+    s.voiceName = $('#st-voice').value;
+    s.voiceRate = Number($('#st-rate').value) || 1;
+    s.voicePitch = Number($('#st-pitch').value) || 1;
     store.changed('all');
     close();
   };

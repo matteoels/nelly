@@ -1,0 +1,3 @@
+# Voix naturelle de Nelly : Pocket TTS (Kyutai), tourne sur le processeur.
+# torch est installé séparément depuis l'index CPU de PyTorch (voir Dockerfile).
+pocket-tts>=4.0,<5

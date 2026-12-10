@@ -153,7 +153,7 @@
         <div class="stat"><div class="label">Version</div><div class="value">${esc(st.version)}</div><div class="muted">en marche depuis ${Math.round(st.uptime / 60)} min</div></div>
         <div class="stat"><div class="label">Hubs en ligne</div><div class="value">${online} / ${hubsActive.length}</div></div>
         <div class="stat"><div class="label">Voix</div><div class="value" style="font-size:14px">
-          Transcription ${voicePill(v.stt || 'désactivée')}<br>Synthèse ${voicePill(v.tts || '-')}<br>Reconnaissance ${voicePill(v.speaker_id || '-')}</div></div>
+          Transcription ${voicePill(v.stt || 'désactivée')}<br>Synthèse ${voicePill(v.tts || '-')} ${v.tts_voice ? `<span class="muted">${esc(v.tts_voice)}</span>` : ''}<br>Reconnaissance ${voicePill(v.speaker_id || '-')}</div></div>
         <div class="stat"><div class="label">Caméras (service vision)</div><div class="value">${vision}</div></div>
         <div class="stat"><div class="label">Home Assistant</div><div class="value">${st.home_assistant.connected ? pill('connecté', 'ok') : st.home_assistant.configured ? pill('déconnecté', 'err') : pill('non configuré')}</div></div>
         <div class="stat"><div class="label">Mises à jour</div><div class="value" style="font-size:15px">${esc(upd.message || upd.state || '-')}</div></div>
@@ -611,12 +611,20 @@
       ['conversation_timeout_minutes', 'Nouvelle conversation après (minutes sans parler)', 'number'],
       ['history_messages', 'Messages gardés en mémoire dans une conversation', 'number'],
     ]],
-    ['Voix', [
+    ['Voix de Nelly', [
+      ['tts_engine', 'Moteur de voix', 'select', [['pocket', 'Pocket TTS de Kyutai (naturelle, recommandée)'], ['piper', 'Piper (léger, plus mécanique)']]],
+      ['tts_pocket_voice', 'Voix Pocket TTS (estelle = voix féminine française)'],
+      ['tts_quality', 'Qualité Pocket TTS', 'select', [['normale', 'Normale (rapide)'], ['haute', 'Haute (plus naturelle, environ 3 fois plus lente)']]],
+      ['tts_effect', 'Effet sur la voix', 'select', [['aucun', 'Aucun (voix brute)'], ['piece', 'Pièce (un peu d\'espace)'], ['vaisseau', 'IA de vaisseau'], ['hologramme', 'Hologramme']]],
+      ['tts_effect_amount', 'Dosage de l\'effet', 'range'],
+      ['tts_speed', 'Vitesse de parole (1 = normale, 0.92 = plus posée)', 'number'],
+      ['tts_voice', 'Voix Piper de secours (ex : fr_FR-siwis-medium, fr_FR-upmc-medium)'],
+    ]],
+    ['Écoute', [
       ['wake_words', 'Mots d\'activation (séparés par des virgules)', 'list'],
       ['wake_sensitivity', 'Tolérance du mot d\'activation (0.6 = tolérant, 0.9 = strict)', 'number'],
       ['stt_model', 'Modèle de transcription (tiny, base, small, medium)'], ['wake_stt_model', 'Modèle pour détecter « Nelly » (tiny, base)'],
       ['stt_threads', 'Cœurs processeur pour la transcription', 'number'],
-      ['tts_voice', 'Voix Piper (ex : fr_FR-siwis-medium, fr_FR-tom-medium, fr_FR-upmc-medium)'], ['tts_speed', 'Vitesse de parole', 'number'],
       ['voice_id_enabled', 'Reconnaître qui parle à la voix', 'bool'], ['voice_id_threshold', 'Seuil de reconnaissance vocale (0.25 à 0.5)', 'number'],
       ['listen_timeout_seconds', 'Durée d\'écoute après « Nelly » (secondes)', 'number'],
       ['vad_aggressiveness', 'Filtrage du bruit (0 à 3)', 'number'],
@@ -641,10 +649,47 @@
     ]],
   ];
 
+  const VOICE_PREVIEW = `<div class="voice-preview">
+      <label>Phrase de test (vide = phrase d'exemple)</label>
+      <input id="vp-text" placeholder="Bonsoir. Il est 19h30 et la maison est calme…">
+      <div class="actions"><button class="small primary" id="vp-play">▶ Écouter</button><button class="small" id="vp-raw">Écouter sans effet</button><span class="muted" id="vp-info"></span></div>
+      <p class="muted">L'effet, le dosage et la vitesse s'écoutent tout de suite, sans enregistrer. Le moteur, la voix et la qualité s'appliquent après « Enregistrer » (la première fois, Nelly télécharge la voix : une à deux minutes).</p>
+    </div>`;
+
+  function voicePreview() {
+    const info = $('#vp-info');
+    let audio = null;
+    $$('input[type=range][data-k]').forEach((el) => el.addEventListener('input', () => {
+      const out = document.getElementById('rv-' + el.dataset.k);
+      if (out) out.textContent = Math.round(el.value * 100) + ' %';
+    }));
+    const play = async (raw) => {
+      const val = (k) => { const el = $(`[data-k="${k}"]`); return el ? el.value : undefined; };
+      info.textContent = 'Nelly prépare sa phrase…';
+      if (audio) audio.pause();
+      const body = { text: $('#vp-text').value, speed: parseFloat(val('tts_speed')) || 1 };
+      if (raw) body.effect = 'aucun';
+      else { body.effect = val('tts_effect'); body.amount = parseFloat(val('tts_effect_amount')); }
+      try {
+        const r = await POST('/api/admin/voice/preview', body);
+        info.textContent = `${r.voice || ''} · ${r.duration} s de voix, préparée en ${r.seconds} s`;
+        audio = new Audio('data:audio/wav;base64,' + r.audio);
+        audio.play();
+      } catch (e) { info.textContent = ''; toast(e.message, true); }
+    };
+    $('#vp-play').addEventListener('click', () => play(false));
+    $('#vp-raw').addEventListener('click', () => play(true));
+    GET('/api/admin/status').then((st) => {
+      if (st.voice && st.voice.tts_voice && !info.textContent) info.textContent = `Voix actuelle : ${st.voice.tts_voice}`;
+    }).catch(() => {});
+  }
+
   PAGES.settings = async () => {
     const s = await GET('/api/admin/settings');
-    const field = ([key, label, type]) => {
+    const field = ([key, label, type, options]) => {
       const v = s[key];
+      if (type === 'select') return `<label>${esc(label)}</label><select data-k="${key}">${options.map(([id, name]) => `<option value="${esc(id)}" ${String(v) === id ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`;
+      if (type === 'range') return `<label>${esc(label)} : <b id="rv-${key}">${Math.round((v || 0) * 100)} %</b></label><input type="range" min="0" max="1" step="0.05" data-k="${key}" data-t="number" value="${esc(v)}">`;
       if (type === 'textarea') return `<label>${esc(label)}</label><textarea data-k="${key}" style="min-height:80px;font-family:inherit">${esc(v)}</textarea>`;
       if (type === 'bool') return `<label class="inline"><input type="checkbox" data-k="${key}" data-t="bool" ${v ? 'checked' : ''}> ${esc(label)}</label>`;
       if (type === 'model') return `<label>${esc(label)}</label><div class="row"><div><input data-k="${key}" value="${esc(v)}" list="models"></div></div>`;
@@ -654,7 +699,8 @@
     };
     page().innerHTML = `<h1>Réglages</h1><datalist id="models"></datalist>
       ${SETTINGS.map(([title, fields]) => `<div class="card"><h2>${esc(title)}</h2>${fields.map(field).join('')}
-        ${title === 'Claude (IA)' ? '<div class="actions"><button class="small" id="load-models">Charger la liste des modèles disponibles</button></div>' : ''}</div>`).join('')}
+        ${title === 'Claude (IA)' ? '<div class="actions"><button class="small" id="load-models">Charger la liste des modèles disponibles</button></div>' : ''}
+        ${title === 'Voix de Nelly' ? VOICE_PREVIEW : ''}</div>`).join('')}
       <div class="actions" style="position:sticky;bottom:10px"><button class="primary" id="save-settings">Enregistrer les réglages</button></div>
       <div class="card" style="margin-top:16px"><h2>Mot de passe administrateur</h2>
         <div class="row"><div><label>Actuel</label><input type="password" id="pw-cur"></div><div><label>Nouveau</label><input type="password" id="pw-new"></div>
@@ -672,6 +718,7 @@
       });
       run(() => PUT('/api/admin/settings', out), 'Réglages enregistrés');
     });
+    voicePreview();
     $('#load-models').addEventListener('click', async () => {
       const r = await run(() => GET('/api/admin/models'));
       if (r) {

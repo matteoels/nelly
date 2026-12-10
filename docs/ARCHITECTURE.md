@@ -28,7 +28,7 @@ core/nelly/
   brain/             Claude : prompt, conversations par utilisateur, outils
   modules/           registre + modules intégrés + modules personnalisés
   automations/       moteur d'automatisations, conditions, séquences
-  voice/             VAD, mot d'activation, Whisper, Piper, empreinte vocale, arbitrage
+  voice/             VAD, mot d'activation, Whisper, synthèse (Pocket TTS / Piper), effets, empreinte vocale, arbitrage
   integrations/      Reolink (captures), Home Assistant, ntfy
   api/               routes admin, publiques, internes
   web/hub/           application de la tablette
@@ -53,7 +53,11 @@ deploy/              docker-compose, Caddyfile, install.sh, commande nelly
    chuchotement, personnes présentes) et appelle le cerveau.
 7. `brain/brain.py` ouvre (ou reprend) la conversation de cette personne et appelle Claude avec
    les modules comme outils, en boucle jusqu'à la réponse finale.
-8. La réponse est synthétisée (Piper) et envoyée au hub avec un volume adapté.
+8. La réponse est préparée pour l'oral (`voice/text.py`), découpée en phrases, synthétisée
+   (Pocket TTS, ou Piper en secours), colorée par l'effet choisi (`voice/effects.py`) et envoyée
+   au hub avec un volume adapté. Chaque morceau est un message `speak` ; le hub les joue à la
+   file, et seul le dernier porte `follow_up`. Le protocole n'a pas changé : un ancien hub
+   les joue aussi à la suite.
 9. Si la réponse est une question, le hub réécoute sans qu'il faille redire « Nelly ».
 
 ## Entrée du cerveau

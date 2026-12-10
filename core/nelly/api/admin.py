@@ -16,6 +16,7 @@ from ..brain import BrainError, Request as BrainRequest
 from ..modules.custom import delete_custom_module, install_proposal
 from ..security import hash_password, verify_password
 from ..settings import DEFAULTS
+from ..voice.engines import TTS_ENGINES
 from .deps import require_admin
 
 router = APIRouter(prefix="/api/admin")
@@ -55,14 +56,69 @@ async def get_settings(app: App = Depends(require_admin)):
 @router.put("/settings")
 async def put_settings(values: dict[str, Any], app: App = Depends(require_admin)):
     clean = {k: v for k, v in values.items() if k in DEFAULTS}
+    # On ne recharge que ce qui a vraiment changé (le formulaire renvoie tous les champs).
+    changed = {k for k, v in clean.items() if app.settings.get(k) != v}
     app.settings.update(clean)
     write_updater_settings(app)
-    if {"ha_url", "ha_token"} & set(clean):
+    if {"ha_url", "ha_token"} & changed:
         app.ha.start()
-    restart = sorted({"stt_model", "wake_stt_model", "tts_voice", "voice_id_enabled", "stt_threads"} & set(clean))
-    if restart and app.voice:
-        asyncio.create_task(app.voice.load_models())
-    return _ok(reloaded_voice=restart)
+    restart = sorted({"stt_model", "wake_stt_model", "voice_id_enabled", "stt_threads"} & changed)
+    tts_reload = sorted(TTS_RELOAD_KEYS & changed)
+    if app.voice:
+        if restart:
+            asyncio.create_task(app.voice.load_models())
+        elif tts_reload:
+            asyncio.create_task(app.voice.load_tts())
+    return _ok(reloaded_voice=restart + tts_reload)
+
+
+TTS_RELOAD_KEYS = {"tts_engine", "tts_pocket_voice", "tts_quality", "tts_voice"}
+
+
+class VoicePreview(BaseModel):
+    text: str = ""
+    effect: str | None = None
+    amount: float | None = None
+    speed: float | None = None
+
+
+@router.get("/voice/options")
+async def voice_options(app: App = Depends(require_admin)):
+    from ..voice.effects import EFFECT_NAMES
+
+    return {
+        "engines": [{"id": k, "name": v} for k, v in TTS_ENGINES.items()],
+        "effects": [{"id": k, "name": v} for k, v in EFFECT_NAMES.items()],
+        "status": app.voice.status if app.voice else None,
+    }
+
+
+@router.post("/voice/preview")
+async def voice_preview(body: VoicePreview, app: App = Depends(require_admin)):
+    """Fait parler la voix actuelle (avec, éventuellement, un autre effet) pour l'écouter dans le panneau."""
+    if not app.voice or not app.voice.tts_ready:
+        state = app.voice.status.get("tts") if app.voice else "désactivée"
+        raise HTTPException(400, f"La synthèse vocale n'est pas prête (état : {state}).")
+    text = (body.text or "").strip()[:400] or DEFAULT_PREVIEW.format(name=app.settings.get("assistant_name") or "Nelly")
+    started = time.time()
+    try:
+        audio, duration = await app.voice.synthesize_b64(
+            text, effect=body.effect, amount=body.amount, speed=body.speed
+        )
+    except Exception as exc:
+        raise HTTPException(500, f"Synthèse impossible : {exc}")
+    return {
+        "audio": audio,
+        "duration": round(duration, 2),
+        "seconds": round(time.time() - started, 2),
+        "voice": app.voice.status.get("tts_voice"),
+    }
+
+
+DEFAULT_PREVIEW = (
+    "Bonsoir. Il est 19h30 et la maison est calme. Tu veux que je baisse la lumière du salon ? "
+    "Je m'appelle {name}, et je suis là si tu as besoin de moi."
+)
 
 
 class PasswordChange(BaseModel):

@@ -61,10 +61,14 @@ class Status:
     stt: str = "arrêté"
     tts: str = "arrêté"
     speaker_id: str = "arrêté"
+    tts_label: str = ""
     errors: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
-        return {"stt": self.stt, "tts": self.tts, "speaker_id": self.speaker_id, "errors": self.errors[-5:]}
+        return {
+            "stt": self.stt, "tts": self.tts, "tts_voice": self.tts_label,
+            "speaker_id": self.speaker_id, "errors": self.errors[-5:],
+        }
 
 
 class VoiceManager:
@@ -125,15 +129,7 @@ class VoiceManager:
             self._status.stt = "erreur"
             self._status.errors.append(f"Transcription : {exc}")
 
-        self._status.tts = "chargement"
-        try:
-            self.tts = TTS(s.get("tts_voice"), models / "piper")
-            await asyncio.to_thread(self.tts.load)
-            self._status.tts = "prêt"
-        except Exception as exc:
-            log.exception("Synthèse vocale indisponible (les hubs utiliseront leur voix intégrée)")
-            self._status.tts = "erreur"
-            self._status.errors.append(f"Synthèse vocale : {exc}")
+        await self.load_tts(announce=False)
 
         if s.get("voice_id_enabled"):
             self._status.speaker_id = "chargement"
@@ -149,6 +145,39 @@ class VoiceManager:
             self._status.speaker_id = "désactivé"
         await self.app.events.emit("voice.status", self.status)
         await self.app.hubs.broadcast({"type": "voice_ready", "ready": self.ready})
+
+    async def load_tts(self, announce: bool = True) -> None:
+        """(Re)charge seulement la synthèse vocale (changement de moteur, de voix ou de qualité)."""
+        s = self.app.settings
+        models = self.app.config.path("models")
+        self._status.tts = "chargement"
+        try:
+            tts = TTS(
+                s.get("tts_voice"),
+                models / "piper",
+                engine=s.get("tts_engine"),
+                pocket_voice=s.get("tts_pocket_voice"),
+                quality=s.get("tts_quality"),
+            )
+            await asyncio.to_thread(tts.load)
+            self.tts = tts
+            self._status.tts = "prêt"
+            self._status.tts_label = tts.label
+            self._status.errors.extend(f"Synthèse vocale : {w}" for w in tts.warnings)
+        except Exception as exc:
+            log.exception("Synthèse vocale indisponible (les hubs utiliseront leur voix intégrée)")
+            self._status.tts = "erreur"
+            self._status.errors.append(f"Synthèse vocale : {exc}")
+        if announce:
+            await self.app.events.emit("voice.status", self.status)
+
+    def voice_params(self) -> dict[str, Any]:
+        s = self.app.settings
+        return {
+            "speed": float(s.get("tts_speed") or 1.0),
+            "effect": str(s.get("tts_effect") or "aucun"),
+            "amount": float(s.get("tts_effect_amount") or 0.0),
+        }
 
     # ------------------------------------------------------------ sessions
     def _session(self, hub_id: str) -> HubSession:
@@ -333,10 +362,12 @@ class VoiceManager:
             await self._listen(winner.hub_id)
 
     # ------------------------------------------------------------ speaking
-    async def synthesize_b64(self, text: str) -> tuple[str, float]:
+    async def synthesize_b64(self, text: str, **overrides: Any) -> tuple[str, float]:
         assert self.tts is not None
-        speed = float(self.app.settings.get("tts_speed"))
-        wav, duration = await asyncio.to_thread(self.tts.synthesize, text, speed)
+        params = {**self.voice_params(), **{k: v for k, v in overrides.items() if v is not None}}
+        wav, duration = await asyncio.to_thread(
+            self.tts.synthesize, text, params["speed"], params["effect"], params["amount"]
+        )
         return base64.b64encode(wav).decode(), duration
 
     async def identify_speaker(self, pcm: bytes) -> tuple[str | None, float]:

@@ -98,6 +98,51 @@ export function pickVolume(hubId, env = {}) {
 
 let speechChain = Promise.resolve();
 
+// ------------------------------------------------------------ voix du navigateur
+// La vraie Nelly parle avec Pocket TTS + l'effet « IA de vaisseau ». Ici, on prend la plus belle
+// voix féminine française que le navigateur propose (sur Edge : Denise, Vivienne ou Charline « Natural »).
+const FEMALE = /denise|vivienne|eloise|éloise|hortense|julie|am[ée]lie|audrey|aur[ée]lie|marie|c[ée]line|l[ée]a|charline|sylvie|brigitte|ariane|josephine|joséphine|coralie|yvette|virginie|chantal|sabine|clara|female|femme/i;
+const MALE = /henri|paul|thomas|r[ée]my|antoine|j[ée]r[ôo]me|claude|guillaume|daniel|nicolas|fabrice|g[ée]rard|alain|jean|yves|louis|mathieu|maxime|gerard|male\b|homme/i;
+
+export function frenchVoices() {
+  if (!window.speechSynthesis) return [];
+  return speechSynthesis.getVoices().filter((v) => /^fr/i.test(v.lang));
+}
+
+function voiceScore(v) {
+  let score = 0;
+  if (/natural|neural|online|premium|enhanced|wavenet|studio/i.test(v.name)) score += 50;
+  if (/google/i.test(v.name)) score += 15;
+  if (FEMALE.test(v.name)) score += 25;
+  if (MALE.test(v.name) && !FEMALE.test(v.name)) score -= 40;
+  if (/fr[-_]FR/i.test(v.lang)) score += 6;
+  if (/fr[-_]BE/i.test(v.lang)) score += 5;
+  if (!v.localService) score += 4;
+  return score;
+}
+
+export function pickVoice() {
+  const voices = frenchVoices();
+  const wanted = store.s.settings.voiceName;
+  if (wanted) {
+    const v = voices.find((x) => x.name === wanted);
+    if (v) return v;
+  }
+  return voices.slice().sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null;
+}
+
+export function utterance(text, vol = 1) {
+  const s = store.s.settings;
+  const u = new SpeechSynthesisUtterance(text);
+  const v = pickVoice();
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'fr-FR';
+  u.volume = vol;
+  u.rate = s.voiceRate || 1;
+  u.pitch = s.voicePitch || 1;
+  return u;
+}
+if (window.speechSynthesis) speechSynthesis.getVoices();
+
 /** Faire parler un ou plusieurs hubs. La voix du navigateur lit la phrase (une seule fois). */
 export function say(text, hubIds, { env = {}, followUp = false, volume = null } = {}) {
   text = String(text || '').trim();
@@ -122,10 +167,7 @@ export function say(text, hubIds, { env = {}, followUp = false, volume = null } 
     };
     const estimate = Math.max(1500, text.length * 65);
     if (store.s.settings.tts && window.speechSynthesis) {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'fr-FR';
-      u.volume = vol;
-      u.rate = 1.05;
+      const u = utterance(text, vol);
       let done = false;
       const end = () => { if (!done) { done = true; finish(); } };
       u.onend = end;

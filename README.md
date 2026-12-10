@@ -20,7 +20,7 @@ pour commencer) dans chaque pièce comme oreilles, bouche et écran.
 | **Voir** | Les caméras Reolink, et la caméra de la tablette : « tu penses quoi de mon outfit ? » |
 | **Formulaires** | Quand la voix ne suffit pas (lien, date, couleur, photo…), un formulaire s'ouvre sur la tablette |
 | **Comprendre le contexte** | Heure, pièce, qui est là, chuchotement : la nuit ou si tu chuchotes, elle répond tout bas |
-| **Parler** | Voix française locale (Piper), volume adapté automatiquement |
+| **Parler** | Voix féminine naturelle calculée en local (Pocket TTS de Kyutai), effet « IA de vaisseau » réglable, volume adapté automatiquement |
 | **Afficher** | Cartes, listes, images, caméras en direct, minuteurs, textes sur l'écran des hubs |
 | **Voir** | Caméras Reolink : détection de personnes, reconnaissance faciale locale, « regarde dans le jardin » |
 | **Agir** | Notifications sur téléphone (ntfy), appareils via Home Assistant (TV, lumières, enceintes…) |
@@ -76,6 +76,7 @@ Le guide complet, pas à pas : **[docs/INSTALLATION.md](docs/INSTALLATION.md)**.
 - [Automatisations et scripts](docs/AUTOMATISATIONS.md)
 - [Modules : liste et création](docs/MODULES.md)
 - [Inconnus, invités et identités](docs/PERSONNES.md)
+- [La voix de Nelly : moteurs, effets, réglages](docs/VOIX.md)
 - [Feuille de route : applications téléphone et ordinateur](docs/FEUILLE-DE-ROUTE.md)
 - [Mises à jour et publication d'une version](docs/MISES-A-JOUR.md)
 - [Architecture et protocole](docs/ARCHITECTURE.md)

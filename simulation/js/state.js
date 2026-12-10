@@ -70,6 +70,9 @@ export function defaultState() {
       hubSelection: 'loudest',
       greetStrangers: true,
       tts: true,
+      voiceName: '',
+      voiceRate: 0.98,
+      voicePitch: 1.04,
       webSearch: false,
     },
   };

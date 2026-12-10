@@ -73,6 +73,8 @@ Depuis n'importe quel ordinateur ou téléphone du réseau : `http://<IP-du-PC>:
 2. **Réglages** → Claude : clique **Charger la liste des modèles disponibles**, puis choisis le
    modèle principal et le modèle rapide (si ceux par défaut ne conviennent pas). Enregistre.
 3. **Habitants** → ajoute-toi avec le rôle **Hôte (administrateur)**, puis les autres membres.
+4. **Réglages → Voix de Nelly** → clique **▶ Écouter** et règle l'effet et la vitesse à ton goût
+   (détails dans [VOIX.md](VOIX.md)).
 
 ## Étape 5 — La tablette (Nelly Hub)
 
@@ -150,6 +152,6 @@ configuration dans `/opt/nelly/.env`.
 | « Touchez l'écran pour réveiller Nelly » | Le navigateur bloque le son : touche l'écran, ou installe le hub en appli / Fully Kiosk |
 | Nelly n'entend pas « Nelly » | Panneau → Réglages → baisse la tolérance du mot d'activation à 0.65, ou rapproche-toi |
 | Nelly répond « clé API refusée » | Réglages → Clé API Claude |
-| La voix est en « erreur » | `nelly logs core` : souvent un téléchargement des modèles bloqué (Internet ?) |
+| La voix est en « erreur » | `nelly logs core` : souvent un téléchargement des modèles bloqué (Internet ?) → [VOIX.md](VOIX.md) |
 | `docker compose pull` → unauthorized | Rends les images publiques (étape 2) |
 | Mot de passe admin oublié | `nelly password` |

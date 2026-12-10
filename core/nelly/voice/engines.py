@@ -1,4 +1,4 @@
-"""Moteurs vocaux locaux : transcription (faster-whisper), synthèse (Piper),
+"""Moteurs vocaux locaux : transcription (faster-whisper), synthèse (Pocket TTS ou Piper),
 reconnaissance du locuteur (SpeechBrain). Tout tourne sur le PC, rien ne part
 sur Internet à part le texte envoyé à Claude.
 """
@@ -12,7 +12,10 @@ from pathlib import Path
 
 import numpy as np
 
+from . import effects
 from .audio import SAMPLE_RATE, pcm_to_float
+from .effects import Audio
+from .text import prepare as prepare_text
 
 log = logging.getLogger("nelly.voice")
 
@@ -81,6 +84,15 @@ class STT:
 
 PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
 
+# Moteurs de synthèse disponibles (réglage « tts_engine »).
+TTS_ENGINES = {
+    "pocket": "Pocket TTS de Kyutai (voix naturelle, recommandée)",
+    "piper": "Piper (léger, voix plus mécanique)",
+}
+# Qualité Pocket TTS → modèle (« haute » = 24 couches : plus naturel, environ 3 fois plus lent).
+POCKET_MODELS = {"normale": "french", "haute": "french_24l"}
+POCKET_DEFAULT_VOICE = "estelle"
+
 
 def piper_voice_urls(name: str) -> tuple[str, str]:
     """fr_FR-siwis-medium → URLs du modèle et de sa config."""
@@ -90,12 +102,19 @@ def piper_voice_urls(name: str) -> tuple[str, str]:
     return base, base + ".json"
 
 
-class TTS:
+class PiperEngine:
+    """Piper : très léger, tourne partout, mais la voix reste assez mécanique."""
+
+    name = "piper"
+
     def __init__(self, voice_name: str, models_dir: Path) -> None:
         self.voice_name = voice_name
         self.models_dir = models_dir
         self.voice = None
-        self._lock = threading.Lock()
+
+    @property
+    def label(self) -> str:
+        return f"Piper · {self.voice_name}"
 
     def ensure_downloaded(self) -> Path:
         import httpx
@@ -124,27 +143,143 @@ class TTS:
         except ImportError:  # anciennes versions
             from piper import PiperVoice  # type: ignore
         self.voice = PiperVoice.load(str(model))
-        log.info("Voix %s prête", self.voice_name)
 
-    def synthesize(self, text: str, speed: float = 1.0) -> tuple[bytes, float]:
-        """Retourne (fichier WAV, durée en secondes)."""
+    def synthesize(self, text: str, speed: float = 1.0) -> Audio:
         if self.voice is None:
-            raise RuntimeError("Synthèse vocale non chargée")
+            raise RuntimeError("Piper n'est pas chargé")
         buf = io.BytesIO()
-        with self._lock:
-            with wave.open(buf, "wb") as wf:
-                if hasattr(self.voice, "synthesize_wav"):
-                    try:
-                        from piper_tts import SynthesisConfig
-                    except ImportError:
-                        from piper import SynthesisConfig  # type: ignore
-                    self.voice.synthesize_wav(text, wf, syn_config=SynthesisConfig(length_scale=1.0 / max(0.5, speed)))
-                else:  # piper-tts < 1.3
-                    self.voice.synthesize(text, wf, length_scale=1.0 / max(0.5, speed))
-        data = buf.getvalue()
-        with wave.open(io.BytesIO(data), "rb") as wf:
-            duration = wf.getnframes() / float(wf.getframerate())
-        return data, duration
+        with wave.open(buf, "wb") as wf:
+            if hasattr(self.voice, "synthesize_wav"):
+                try:
+                    from piper_tts import SynthesisConfig
+                except ImportError:
+                    from piper import SynthesisConfig  # type: ignore
+                self.voice.synthesize_wav(text, wf, syn_config=SynthesisConfig(length_scale=1.0 / max(0.5, speed)))
+            else:  # piper-tts < 1.3
+                self.voice.synthesize(text, wf, length_scale=1.0 / max(0.5, speed))
+        return effects.wav_to_audio(buf.getvalue())
+
+
+class PocketEngine:
+    """Pocket TTS (Kyutai, labo français) : voix naturelle avec intonation, tourne sur le processeur.
+
+    Les poids sont téléchargés une fois depuis Hugging Face (dans HF_HOME, sous /data/models).
+    """
+
+    name = "pocket"
+
+    def __init__(self, voice: str, quality: str = "normale") -> None:
+        self.voice = (voice or POCKET_DEFAULT_VOICE).strip()
+        self.quality = quality if quality in POCKET_MODELS else "normale"
+        self.model = None
+        self.state = None
+        self.warning = ""
+
+    @property
+    def label(self) -> str:
+        return f"Pocket TTS · {self.voice} ({self.quality})"
+
+    def load(self) -> None:
+        from pocket_tts import TTSModel  # import lourd (torch) : seulement si ce moteur est choisi
+
+        self.model = TTSModel.load_model(language=POCKET_MODELS[self.quality])
+        try:
+            self.state = self.model.get_state_for_audio_prompt(self.voice)
+        except Exception as exc:
+            if self.voice == POCKET_DEFAULT_VOICE:
+                raise
+            self.warning = f"Voix « {self.voice} » indisponible ({exc}), voix « {POCKET_DEFAULT_VOICE} » utilisée."
+            log.warning(self.warning)
+            self.voice = POCKET_DEFAULT_VOICE
+            self.state = self.model.get_state_for_audio_prompt(self.voice)
+
+    def synthesize(self, text: str, speed: float = 1.0) -> Audio:
+        if self.model is None:
+            raise RuntimeError("Pocket TTS n'est pas chargé")
+        audio = self.model.generate_audio(self.state, text)
+        samples = audio.detach().cpu().numpy().astype(np.float32).reshape(-1)
+        return effects.time_stretch(Audio(samples, int(self.model.sample_rate)), speed)
+
+
+def trim_silence(audio: Audio, threshold_db: float = -45.0, keep_start: float = 0.05, keep_end: float = 0.18) -> Audio:
+    """Enlève les blancs au début et à la fin (les moteurs en ajoutent souvent)."""
+    x = audio.samples
+    if len(x) == 0:
+        return audio
+    frame = max(1, int(audio.rate * 0.01))
+    n = len(x) // frame
+    if n < 3:
+        return audio
+    energy = np.sqrt(np.mean(np.square(x[: n * frame].reshape(n, frame)), axis=1))
+    peak = float(np.max(energy)) or 1.0
+    loud = np.where(energy > peak * 10 ** (threshold_db / 20))[0]
+    if len(loud) == 0:
+        return audio
+    start = max(0, loud[0] * frame - int(keep_start * audio.rate))
+    end = min(len(x), (loud[-1] + 1) * frame + int(keep_end * audio.rate))
+    return Audio(x[start:end], audio.rate)
+
+
+class TTS:
+    """Synthèse vocale de Nelly : moteur choisi (avec repli sur Piper), nettoyage du texte, effet."""
+
+    def __init__(
+        self,
+        voice_name: str,
+        models_dir: Path,
+        engine: str = "piper",
+        pocket_voice: str = POCKET_DEFAULT_VOICE,
+        quality: str = "normale",
+    ) -> None:
+        self.voice_name = voice_name  # voix Piper (moteur principal ou de secours)
+        self.models_dir = models_dir
+        self.preferred = engine if engine in TTS_ENGINES else "pocket"
+        self.pocket_voice = pocket_voice
+        self.quality = quality
+        self.engine: PiperEngine | PocketEngine | None = None
+        self.warnings: list[str] = []
+        self._lock = threading.Lock()
+
+    @property
+    def voice(self):  # compatibilité : « chargé ou non »
+        return self.engine
+
+    @property
+    def label(self) -> str:
+        return self.engine.label if self.engine else "aucune"
+
+    def load(self) -> None:
+        self.warnings = []
+        if self.preferred == "pocket":
+            engine = PocketEngine(self.pocket_voice, self.quality)
+            try:
+                engine.load()
+                self.engine = engine
+                if engine.warning:
+                    self.warnings.append(engine.warning)
+                log.info("Voix prête : %s", engine.label)
+                return
+            except Exception as exc:
+                msg = f"Pocket TTS indisponible ({exc}) : voix Piper utilisée à la place."
+                log.warning(msg)
+                self.warnings.append(msg)
+        engine = PiperEngine(self.voice_name, self.models_dir)
+        engine.load()
+        self.engine = engine
+        log.info("Voix prête : %s", engine.label)
+
+    def synthesize_audio(self, text: str, speed: float = 1.0, effect: str = "aucun", amount: float = 0.5) -> Audio:
+        if self.engine is None:
+            raise RuntimeError("Synthèse vocale non chargée")
+        spoken = prepare_text(text) or text
+        with self._lock:  # les moteurs ne sont pas prévus pour plusieurs synthèses en même temps
+            audio = self.engine.synthesize(spoken, speed)
+        return effects.apply(trim_silence(audio), effect, amount)
+
+    def synthesize(self, text: str, speed: float = 1.0, effect: str = "aucun", amount: float = 0.5) -> tuple[bytes, float]:
+        """Retourne (fichier WAV, durée en secondes)."""
+        audio = self.synthesize_audio(text, speed, effect, amount)
+        return effects.audio_to_wav(audio), audio.duration
 
 
 class SpeakerID:

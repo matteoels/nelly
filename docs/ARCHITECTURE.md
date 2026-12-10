@@ -82,6 +82,7 @@ Hub → serveur (JSON, sauf le son en binaire) :
 | `playback_done` | fin de lecture d'une réponse |
 | `stop` | bouton stop |
 | `form_result` / `form_cancel` | réponse à un formulaire (`id`, `values`) |
+| `capture_result` / `capture_error` | photo prise par la tablette (`id`, `ref` « upload:… ») |
 | `mic`, `audio_blocked` | état du micro et du son |
 | `event` | événement libre (`name`, `data`) |
 | `pong` | réponse au ping |
@@ -99,6 +100,7 @@ Serveur → hub :
 | `display` | `view` (`text`, `card`, `list`, `image`, `camera`, `web`, `timer`, `enroll`, `clear`), `data`, `duration` |
 | `transcript` | ce que Nelly a compris, et de qui |
 | `form` / `form_close` | ouvrir un formulaire (`id`, `title`, `message`, `fields`, `submit_label`) / le fermer |
+| `capture` | prendre une photo avec la caméra de la tablette (`id`, `countdown`, `facing` : `user` ou `environment`) |
 | `set_volume`, `stop`, `reload`, `update`, `timer_cancel`, `hub_info`, `voice_ready`, `ping` | contrôle |
 
 Les photos d'un formulaire sont envoyées en HTTP : `POST /api/hub/upload?hub_id=…&token=…`

@@ -17,7 +17,7 @@ Un **module** est un ensemble d'**actions**. Chaque action est à la fois :
 | `memory` | `remember`, `forget`, `list` | mémoire durable (maison / personne) |
 | `automations` | `create`, `list`, `get`, `update`, `enable`, `delete`, `run` | automatisations |
 | `scripts` | `run`, `save`, `run_saved`, `list`, `delete` | séquences d'actions |
-| `cameras` | `list`, `look`, `who_is_home`, `where_is` | caméras et présence |
+| `cameras` | `list`, `look`, `hub_photo`, `who_is_home`, `where_is` | caméras de la maison, photo par la tablette, présence |
 | `homeassistant` | `search_entities`, `get_state`, `call_service` | TV, lumières, enceintes… |
 | `input` | `ask` | formulaire sur l'écran du hub (texte, lien, date, heure, couleur, choix, photo…) et attente de la réponse |
 | `users` | `list`, `whoami`, `register_guest`, `i_am`, `enroll_voice` | habitants, invités, voix |

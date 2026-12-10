@@ -311,6 +311,10 @@ class HubManager:
             self.app.forms.resolve(conn.id, str(msg.get("id", "")), values if isinstance(values, dict) else {})
         elif kind == "form_cancel":
             self.app.forms.resolve(conn.id, str(msg.get("id", "")), None)
+        elif kind == "capture_result":
+            self.app.forms.resolve_capture(conn.id, str(msg.get("id", "")), str(msg.get("ref", "")))
+        elif kind == "capture_error":
+            self.app.forms.resolve_capture(conn.id, str(msg.get("id", "")), None, str(msg.get("message", ""))[:200])
         elif kind == "event":
             await self.app.events.emit(
                 f"hub.{str(msg.get('name', 'event'))[:40]}", {"hub": conn.id, **(msg.get("data") or {})}

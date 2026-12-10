@@ -265,3 +265,28 @@ def test_brain_speaks_interim_text(nelly):
     reply = asyncio.run(nelly.brain.handle(Request(text="envoie un lien à Lisa", user=user, source="text"), on_interim=on_interim))
     assert interim == ["Bien sûr, tu peux coller le lien sur l'écran."]
     assert reply.text == "C'est envoyé."
+
+
+def test_hub_photo_is_sent_to_claude(nelly):
+    from PIL import Image
+
+    sent = fake_hubs(nelly)
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), (10, 120, 200)).save(buf, format="JPEG")
+    ref = nelly.forms.save_upload(buf.getvalue())
+
+    async def scenario():
+        task = asyncio.create_task(
+            nelly.registry.call("cameras.hub_photo", {"countdown": 0}, Ctx(app=nelly, user={"id": "matteo", "role": "admin"}, hub_id="hub-salon"))
+        )
+        await asyncio.sleep(0.05)
+        capture = next(m for _, m in sent if m["type"] == "capture")
+        assert capture["facing"] == "user"
+        assert nelly.forms.resolve_capture("hub-salon", capture["id"], ref)
+        return await task
+
+    result = asyncio.run(scenario())
+    assert result["photo"] == ref and result["_image"]
+    # Le cerveau transforme _image en vraie image pour Claude.
+    content = nelly.brain._tool_result_content(result)
+    assert content[0]["type"] == "image"

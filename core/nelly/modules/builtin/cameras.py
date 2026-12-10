@@ -46,6 +46,37 @@ async def look(ctx: Ctx, camera: str):
     return {"camera": cam["name"], "room": cam["room"], "_image": base64.b64encode(_resize_jpeg(image)).decode()}
 
 
+@module.action(
+    "hub_photo",
+    "Prendre une photo avec la caméra de la TABLETTE (hub) où se trouve la personne, puis la regarder. À utiliser quand on "
+    "te demande ce que tu vois, ton avis sur une tenue (« tu penses quoi de mon outfit ? »), de lire ou reconnaître un "
+    "objet ou un document montré à la tablette… Un compte à rebours s'affiche à l'écran avant la photo : annonce-le "
+    "d'abord en une courte phrase (« Montre-moi ça, je prends une photo dans trois secondes ! »). Tu recevras l'image.",
+    params={
+        "countdown": {"type": "integer", "description": "Secondes avant la photo (défaut 3)"},
+        "camera": {"type": "string", "enum": ["front", "back"], "description": "front = caméra côté écran (défaut), back = caméra arrière"},
+    },
+)
+async def hub_photo(ctx: Ctx, countdown: int = 3, camera: str = "front"):
+    if not ctx.hub_id or not ctx.app.hubs.online(ctx.hub_id):
+        raise ActionError("Il faut être devant une tablette pour que je prenne une photo")
+    from ...forms import FormError
+
+    try:
+        result = await ctx.app.forms.capture(ctx.hub_id, countdown, "environment" if camera == "back" else "user")
+    except FormError as exc:
+        raise ActionError(str(exc))
+    if result.get("status") != "ok":
+        raise ActionError(result.get("message") or "Photo impossible (la tablette a-t-elle accès à la caméra ?)")
+    path = ctx.app.forms.upload_path(result["ref"])
+    await ctx.app.events.emit("camera.hub_photo", {"hub": ctx.hub_id, "user": ctx.user_id})
+    return {
+        "photo": result["ref"],
+        "note": "Photo prise par la tablette. Réutilisable dans notify.send (image) ou display.show_image.",
+        "_image": base64.b64encode(_resize_jpeg(path.read_bytes())).decode(),
+    }
+
+
 @module.action("who_is_home", "Savoir qui est à la maison et dans quelle pièce (d'après téléphones, caméras et voix).", sensitive=True)
 async def who_is_home(ctx: Ctx):
     out = []

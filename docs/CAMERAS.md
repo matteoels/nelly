@@ -73,9 +73,20 @@ Variables du fichier `/opt/nelly/.env` (puis `nelly restart vision`) :
 
 Le nombre d'images avant une alerte « visage inconnu » se règle dans le panneau (Réglages).
 
+## La caméra de la tablette
+
+« Nelly, tu penses quoi de mon outfit ? », « Nelly, tu vois quoi ? », « Nelly, c'est quoi cette
+plante ? » : Nelly utilise la **caméra frontale de la tablette** (action `cameras.hub_photo`).
+Un compte à rebours de 3 secondes s'affiche en plein écran, la photo est prise, puis Claude la
+regarde et te répond. Il faut autoriser la caméra pour la page du hub (comme le micro ; dans
+Fully Kiosk : *Web Content Settings → Enable Camera Access*).
+
 ## Vie privée
 
-- Les images ne quittent jamais le PC, sauf quand **tu demandes** à Nelly de regarder une
-  caméra : l'image est alors envoyée à Claude pour cette question uniquement.
+- Les images ne sont envoyées à Claude que dans deux cas, et seulement quand **tu le demandes** :
+  Nelly regarde une caméra de la maison (`cameras.look`), ou prend une photo avec la tablette
+  (`cameras.hub_photo`, toujours annoncée par un compte à rebours à l'écran). L'image sert
+  uniquement à répondre à ta question.
+- La reconnaissance des visages se fait entièrement sur le PC : aucun flux vidéo ne part sur Internet.
 - Les captures sont gardées 7 jours dans `/opt/nelly/data/snapshots`, puis supprimées.
 - Les visages enregistrés sont dans `/opt/nelly/data/faces`.

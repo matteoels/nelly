@@ -175,6 +175,9 @@
       case 'form':
         openForm(msg);
         break;
+      case 'capture':
+        takePhoto(msg);
+        break;
       case 'form_close':
         if (S.form && S.form.id === msg.id) closeForm(false);
         break;
@@ -581,6 +584,52 @@
     playSound('success', 0.4);
   });
   $('form-cancel').addEventListener('click', () => closeForm(true));
+
+  // ------------------------------------------------------------------ Photo par la tablette
+  async function uploadBlob(blob) {
+    const q = new URLSearchParams({ hub_id: hubId, token: S.token || '' });
+    const res = await fetch(`/api/hub/upload?${q}`, { method: 'POST', body: blob, headers: { 'Content-Type': blob.type || 'image/jpeg' } });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Envoi impossible');
+    return data.ref;
+  }
+
+  async function takePhoto(msg) {
+    const box = $('capture');
+    const video = $('capture-video');
+    let stream = null;
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Caméra indisponible (HTTPS nécessaire)');
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: msg.facing || 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+      box.classList.toggle('back', msg.facing === 'environment');
+      box.classList.remove('hidden');
+      video.srcObject = stream;
+      await video.play();
+      for (let n = msg.countdown || 0; n > 0; n--) {
+        $('capture-count').textContent = n;
+        playSound('listen', 0.3);
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      $('capture-count').textContent = '';
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 1280;
+      canvas.height = video.videoHeight || 960;
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      $('capture-flash').classList.remove('on');
+      void $('capture-flash').offsetWidth;
+      $('capture-flash').classList.add('on');
+      playSound('success', 0.4);
+      const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
+      const ref = await uploadBlob(blob);
+      send({ type: 'capture_result', id: msg.id, ref });
+    } catch (e) {
+      send({ type: 'capture_error', id: msg.id, message: e.message || String(e) });
+      toast('Photo impossible : ' + (e.message || e));
+    } finally {
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      setTimeout(() => box.classList.add('hidden'), 600);
+    }
+  }
 
   // ------------------------------------------------------------------ Contrôles
   $('btn-talk').addEventListener('click', async () => {

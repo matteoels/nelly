@@ -145,6 +145,38 @@ class FormManager:
         finally:
             self._pending.pop(form_id, None)
 
+    # ------------------------------------------------------------ photo
+    async def capture(self, hub_id: str, countdown: int = 3, facing: str = "user", timeout: float = 30) -> dict[str, Any]:
+        """Demande au hub de prendre une photo avec sa caméra (compte à rebours visible à l'écran)."""
+        if not self.app.hubs.online(hub_id):
+            raise FormError("Ce hub n'est pas en ligne")
+        capture_id = secrets.token_hex(6)
+        future: asyncio.Future = asyncio.get_running_loop().create_future()
+        self._pending[capture_id] = (future, hub_id, [])
+        await self.app.hubs.send(
+            hub_id,
+            {"type": "capture", "id": capture_id, "countdown": max(0, min(int(countdown), 10)), "facing": facing},
+        )
+        try:
+            return await asyncio.wait_for(future, timeout=timeout + countdown)
+        except asyncio.TimeoutError:
+            return {"status": "timeout", "message": "La tablette n'a pas envoyé de photo"}
+        finally:
+            self._pending.pop(capture_id, None)
+
+    def resolve_capture(self, hub_id: str, capture_id: str, ref: str | None, error: str | None = None) -> bool:
+        pending = self._pending.get(capture_id)
+        if not pending:
+            return False
+        future, owner, _ = pending
+        if owner != hub_id or future.done():
+            return False
+        if ref and self.upload_path(ref):
+            future.set_result({"status": "ok", "ref": ref})
+        else:
+            future.set_result({"status": "error", "message": error or "Photo impossible"})
+        return True
+
     def resolve(self, hub_id: str, form_id: str, values: dict[str, Any] | None) -> bool:
         pending = self._pending.get(form_id)
         if not pending:

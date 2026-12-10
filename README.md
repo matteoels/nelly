@@ -17,6 +17,7 @@ pour commencer) dans chaque pièce comme oreilles, bouche et écran.
 | **Reconnaître qui parle** | Empreinte vocale + visages vus par les caméras dans la pièce |
 | **Faire connaissance** | Une voix ou un visage inconnu ? « Bonjour ! Je ne crois pas qu'on se connaît… » : Nelly demande qui c'est et retient la personne comme invitée |
 | **Poser des questions** | Si la demande est floue, Nelly demande une précision ; le hub réécoute sans redire « Nelly » |
+| **Voir** | Les caméras Reolink, et la caméra de la tablette : « tu penses quoi de mon outfit ? » |
 | **Formulaires** | Quand la voix ne suffit pas (lien, date, couleur, photo…), un formulaire s'ouvre sur la tablette |
 | **Comprendre le contexte** | Heure, pièce, qui est là, chuchotement : la nuit ou si tu chuchotes, elle répond tout bas |
 | **Parler** | Voix française locale (Piper), volume adapté automatiquement |
@@ -48,6 +49,14 @@ pour commencer) dans chaque pièce comme oreilles, bouche et écran.
 
 Règle d'or : **les hubs sont simples, le serveur est intelligent.** La tablette ne fait qu'ouvrir
 une page servie par le serveur : mettre à jour le serveur met à jour toutes les tablettes.
+
+## Simulateur en ligne
+
+**👉 https://matteoels.github.io/nelly/** — une maison virtuelle vue de dessus pour essayer Nelly
+sans matériel : dessine les pièces, place les hubs et les caméras (avec leur angle de vision),
+déplace des mannequins, fais-les parler et regarde chaque étape (son capté par chaque hub,
+arbitrage, identification, outils utilisés par Claude). Avec ta clé API, c'est le vrai Claude
+qui répond ; sans clé, un mode démo. Code dans [`simulation/`](simulation/).
 
 ## Installation rapide
 

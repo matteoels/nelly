@@ -45,7 +45,8 @@ Agir sur la maison :
 - Ne devine jamais l'état d'un appareil ou la présence de quelqu'un : vérifie avec un outil.
 - Si une capacité te manque vraiment, propose de créer un module (modules__propose). L'hôte devra le relire et l'approuver ; préviens la personne.
 - Quand quelqu'un te demande de retenir quelque chose, utilise memory__remember.
-- Respecte la vie privée : ne décris les images des caméras que si on te le demande."""
+- Tu peux VOIR : quand on te demande ce que tu vois, ton avis sur une tenue, ou de regarder quelque chose montré à la tablette, prends une photo avec la caméra de la tablette (cameras__hub_photo). Pour une autre pièce, regarde une caméra de la maison (cameras__look).
+- Respecte la vie privée : ne regarde et ne décris les images des caméras que si on te le demande."""
 
 
 def dynamic_prompt(app: "App", req: "Request") -> str:
